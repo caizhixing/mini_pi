@@ -1,7 +1,6 @@
 package com.mini.pi.shared.domain
 
 import com.mini.pi.core.EnvironmentInfo
-import com.mini.pi.core.LlmProvider
 import com.mini.pi.core.PromptBuilder
 import com.mini.pi.core.Shell
 import com.mini.pi.core.SystemClock
@@ -28,9 +27,6 @@ object ChatEngineFactory {
         shell: Shell? = null,
         toolFactory: ((ToolGateProvider) -> List<AgentTool>)? = null,
         promptBuilderFactory: ((EnvironmentInfo) -> PromptBuilder)? = null,
-        providerFactory: (AppSettings) -> LlmProvider = { settings ->
-            OpenAiProvider(settings.baseUrl, settings.apiKey, settings.model)
-        },
     ): ChatEngine {
         paths.dataDir.mkdirs()
         paths.workspaceDir.mkdirs()
@@ -40,7 +36,7 @@ object ChatEngineFactory {
             settingsStore = settingsStore,
             workspace = activeWorkspace,
             shell = shell ?: JvmShell(paths.workspaceDir.path),
-            providerFactory = providerFactory,
+            providerFactory = { settings -> OpenAiProvider(settings.baseUrl, settings.apiKey, settings.model) },
             compactorFactory = { provider, settings -> PicoCompactor(provider, settings.model) },
             promptBuilderFactory = promptBuilderFactory
                 ?: { environment -> PicoPromptBuilder(activeWorkspace, environment) },

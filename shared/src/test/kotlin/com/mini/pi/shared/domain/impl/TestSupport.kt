@@ -101,6 +101,7 @@ internal class EngineFixture(
     root: File,
     val settingsStore: FakeSettingsStore,
     parentScope: CoroutineScope,
+    toolFactory: ((com.mini.pi.shared.domain.ToolGateProvider) -> List<com.mini.pi.core.tool.AgentTool>)? = null,
 ) {
     val workspaceDir: File = File(root, "workspace").apply { mkdirs() }
     val sessionsDir: File = File(root, "sessions").apply { mkdirs() }
@@ -118,14 +119,20 @@ internal class EngineFixture(
         sessionsDir = sessionsDir,
         clock = clock,
         parentScope = parentScope,
+        toolFactory = toolFactory,
     )
 }
 
-internal fun TestScope.newFixture(root: File, settings: AppSettings = AppSettings()): EngineFixture =
+internal fun TestScope.newFixture(
+    root: File,
+    settings: AppSettings = AppSettings(),
+    toolFactory: ((com.mini.pi.shared.domain.ToolGateProvider) -> List<com.mini.pi.core.tool.AgentTool>)? = null,
+): EngineFixture =
     EngineFixture(
         root = root,
         settingsStore = FakeSettingsStore(settings),
         parentScope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler)),
+        toolFactory = toolFactory,
     )
 
 internal fun TestScope.collectRequests(broker: ConfirmationBroker): MutableList<ConfirmationRequest> {
