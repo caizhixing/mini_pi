@@ -78,6 +78,19 @@ APK 产物：`app/build/outputs/apk/debug/app-debug.apk`。
 安装后进入 App 设置页配置 **API Key、baseUrl、模型名**（默认 `deepseek-chat`，
 baseUrl 指向任意 OpenAI 兼容 `/chat/completions` 端点），即可在聊天页发起任务。
 
+## Windows 桌面版（便携 zip）
+
+同一套 Compose UI 也构建为 Windows 桌面应用，以免安装便携 zip 分发（自带 JRE，运行端无需 JDK）：
+
+- 取得 `MiniPi-windows-x64-2.0.0.zip`（仓库构建产物，位于仓库外 `artifacts` 目录，不入 git），
+  解压后双击 `MiniPi\MiniPi.exe` 启动；标题 `MiniPi`，初始窗口 1280×820（最小 960×600）。
+- 数据目录：`%APPDATA%\MiniPi\workspace`（工作区）与 `%APPDATA%\MiniPi\sessions`（会话 JSONL）；
+  设置写入 `HKCU\Software\JavaSoft\Prefs\com\mini\pi\settings`。
+- 关闭窗口即退出，内核会先结束正在运行的 `bash` 子进程；正常关闭后无残留进程。
+- 构建：`.\gradlew.bat :desktop:packagePortableZip --offline --console=plain`（jpackage 用 JDK 21，
+  通过 `MINIPI_JDK_HOME` 指定）。详细说明（SmartScreen、离线构建、限制）见
+  [docs/usage-windows.md](docs/usage-windows.md)。
+
 ## 工具
 
 | 工具 | 行为 |
