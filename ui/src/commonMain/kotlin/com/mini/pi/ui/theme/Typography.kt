@@ -1,11 +1,11 @@
 package com.mini.pi.ui.theme
 
+import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
-import androidx.compose.material3.Typography
 import com.mini.pi.ui.generated.resources.Res
 import com.mini.pi.ui.generated.resources.inter_bold
 import com.mini.pi.ui.generated.resources.inter_medium
@@ -19,98 +19,11 @@ object MiniPiTypography {
     @Composable
     fun typography(): Typography {
         val family = interFamily()
-        return Typography(
-            displayLarge = TextStyle(
-                fontFamily = family,
-                fontWeight = FontWeight.Bold,
-                fontSize = 57.sp,
-                lineHeight = 64.sp,
-            ),
-            displayMedium = TextStyle(
-                fontFamily = family,
-                fontWeight = FontWeight.Bold,
-                fontSize = 45.sp,
-                lineHeight = 52.sp,
-            ),
-            displaySmall = TextStyle(
-                fontFamily = family,
-                fontWeight = FontWeight.Bold,
-                fontSize = 28.sp,
-                lineHeight = 36.sp,
-            ),
-            headlineLarge = TextStyle(
-                fontFamily = family,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 32.sp,
-                lineHeight = 40.sp,
-            ),
-            headlineMedium = TextStyle(
-                fontFamily = family,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 28.sp,
-                lineHeight = 36.sp,
-            ),
-            headlineSmall = TextStyle(
-                fontFamily = family,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 24.sp,
-                lineHeight = 32.sp,
-            ),
-            titleLarge = TextStyle(
-                fontFamily = family,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 22.sp,
-                lineHeight = 30.sp,
-            ),
-            titleMedium = TextStyle(
-                fontFamily = family,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 16.sp,
-                lineHeight = 24.sp,
-            ),
-            titleSmall = TextStyle(
-                fontFamily = family,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 14.sp,
-                lineHeight = 20.sp,
-            ),
-            bodyLarge = TextStyle(
-                fontFamily = family,
-                fontWeight = FontWeight.Normal,
-                fontSize = 15.sp,
-                lineHeight = 23.sp,
-            ),
-            bodyMedium = TextStyle(
-                fontFamily = family,
-                fontWeight = FontWeight.Normal,
-                fontSize = 14.sp,
-                lineHeight = 21.sp,
-            ),
-            bodySmall = TextStyle(
-                fontFamily = family,
-                fontWeight = FontWeight.Normal,
-                fontSize = 12.sp,
-                lineHeight = 18.sp,
-            ),
-            labelLarge = TextStyle(
-                fontFamily = family,
-                fontWeight = FontWeight.Medium,
-                fontSize = 14.sp,
-                lineHeight = 20.sp,
-            ),
-            labelMedium = TextStyle(
-                fontFamily = family,
-                fontWeight = FontWeight.Medium,
-                fontSize = 12.sp,
-                lineHeight = 18.sp,
-            ),
-            labelSmall = TextStyle(
-                fontFamily = family,
-                fontWeight = FontWeight.Medium,
-                fontSize = 11.sp,
-                lineHeight = 16.sp,
-            ),
-        )
+        return Typography()
+            .withDisplayAndHeadline(family)
+            .withTitles(family)
+            .withBodies(family)
+            .withLabels(family)
     }
 
     @Composable
@@ -135,3 +48,38 @@ object MiniPiTypography {
         Font(Res.font.jetbrains_mono_medium, FontWeight.Medium),
     )
 }
+
+private fun Typography.withDisplayAndHeadline(family: FontFamily): Typography = copy(
+    displayLarge = typeStyle(family, FontWeight.Bold, 57, 64),
+    displayMedium = typeStyle(family, FontWeight.Bold, 45, 52),
+    displaySmall = typeStyle(family, FontWeight.Bold, 28, 36),
+    headlineLarge = typeStyle(family, FontWeight.SemiBold, 32, 40),
+    headlineMedium = typeStyle(family, FontWeight.SemiBold, 28, 36),
+    headlineSmall = typeStyle(family, FontWeight.SemiBold, 24, 32),
+)
+
+private fun Typography.withTitles(family: FontFamily): Typography = copy(
+    titleLarge = typeStyle(family, FontWeight.SemiBold, 22, 30),
+    titleMedium = typeStyle(family, FontWeight.SemiBold, 16, 24),
+    titleSmall = typeStyle(family, FontWeight.SemiBold, 14, 20),
+)
+
+private fun Typography.withBodies(family: FontFamily): Typography = copy(
+    bodyLarge = typeStyle(family, FontWeight.Normal, 15, 23),
+    bodyMedium = typeStyle(family, FontWeight.Normal, 14, 21),
+    bodySmall = typeStyle(family, FontWeight.Normal, 12, 18),
+)
+
+private fun Typography.withLabels(family: FontFamily): Typography = copy(
+    labelLarge = typeStyle(family, FontWeight.Medium, 14, 20),
+    labelMedium = typeStyle(family, FontWeight.Medium, 12, 18),
+    labelSmall = typeStyle(family, FontWeight.Medium, 11, 16),
+)
+
+private fun typeStyle(family: FontFamily, weight: FontWeight, size: Int, lineHeight: Int): TextStyle =
+    TextStyle(
+        fontFamily = family,
+        fontWeight = weight,
+        fontSize = size.sp,
+        lineHeight = lineHeight.sp,
+    )
