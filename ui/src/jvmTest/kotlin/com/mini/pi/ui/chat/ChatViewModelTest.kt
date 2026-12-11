@@ -2,9 +2,11 @@ package com.mini.pi.ui.chat
 
 import com.mini.pi.core.AgentEvent
 import com.mini.pi.core.AgentState
+import com.mini.pi.core.ChatMessage
 import com.mini.pi.core.ConfirmationDecision
 import com.mini.pi.core.ConfirmationRequest
 import com.mini.pi.core.ErrorCategory
+import com.mini.pi.core.MessageRole
 import com.mini.pi.core.ToolResult
 import com.mini.pi.shared.domain.AppSettings
 import com.mini.pi.shared.domain.ThemeMode
@@ -184,5 +186,124 @@ class ChatViewModelTest {
         viewModel.send()
         assertEquals(listOf("retry"), engine.sent)
         assertNull(viewModel.uiState.value.error)
+    }
+
+    @Test
+    fun currentSessionIdTracksAgentState() = runTest {
+        val engine = FakeChatEngine()
+        val viewModel = ChatViewModel(engine)
+        assertEquals("session-1", viewModel.uiState.value.currentSessionId)
+        engine.applyState(AgentState(sessionId = "session-2"))
+        assertEquals("session-2", viewModel.uiState.value.currentSessionId)
+        engine.applyState(AgentState())
+        assertNull(viewModel.uiState.value.currentSessionId)
+    }
+
+    @Test
+    fun streamingMessageIsProjectedWhileDeltasArrive() = runTest {
+        val engine = FakeChatEngine()
+        val viewModel = ChatViewModel(engine)
+        engine.applyState(
+            AgentState(
+                sessionId = "session-1",
+                isStreaming = true,
+                streamingMessage = ChatMessage(
+                    role = MessageRole.ASSISTANT,
+                    content = "正在",
+                    createdAt = 5_000L,
+                ),
+            ),
+        )
+        assertEquals("正在", viewModel.uiState.value.streamingMessage?.content)
+        assertTrue(viewModel.uiState.value.isStreaming)
+        engine.applyState(
+            engine.state.value.copy(
+                streamingMessage = engine.state.value.streamingMessage?.copy(content = "正在回答"),
+            ),
+        )
+        assertEquals("正在回答", viewModel.uiState.value.streamingMessage?.content)
+    }
+
+    @Test
+    fun restoredSessionKeepsStreamingState() = runTest {
+        val engine = FakeChatEngine(
+            initialState = AgentState(
+                sessionId = "session-1",
+                isStreaming = true,
+                streamingMessage = ChatMessage(
+                    role = MessageRole.ASSISTANT,
+                    content = "partial",
+                    createdAt = 1_000L,
+                ),
+            ),
+        )
+        val viewModel = ChatViewModel(engine)
+        assertTrue(viewModel.uiState.value.isStreaming)
+        assertEquals("partial", viewModel.uiState.value.streamingMessage?.content)
+        assertEquals(0, engine.initializeCalls)
+    }
+
+    @Test
+    fun confirmationQueueShowsFirstThenAdvances() = runTest {
+        val engine = FakeChatEngine()
+        val viewModel = ChatViewModel(engine)
+        engine.confirmations.emit(ConfirmationRequest(id = "c-1", command = "git push", reason = "推送"))
+        engine.confirmations.emit(ConfirmationRequest(id = "c-2", command = "rm file", reason = "删除"))
+        assertEquals("c-1", viewModel.uiState.value.currentConfirmation?.id)
+
+        viewModel.resolveConfirmation(ConfirmationDecision.ALLOW)
+        assertEquals(listOf("c-1" to ConfirmationDecision.ALLOW), engine.resolved)
+        assertEquals("c-2", viewModel.uiState.value.currentConfirmation?.id)
+
+        viewModel.resolveConfirmation(ConfirmationDecision.DENY)
+        assertEquals(2, engine.resolved.size)
+        assertNull(viewModel.uiState.value.currentConfirmation)
+    }
+
+    @Test
+    fun errorLabelsCoverEveryCategory() = runTest {
+        val engine = FakeChatEngine()
+        val viewModel = ChatViewModel(engine)
+        val expected = mapOf(
+            ErrorCategory.MODEL to "[model] ",
+            ErrorCategory.TOOL to "[tool] ",
+            ErrorCategory.SESSION to "[session] ",
+            ErrorCategory.USER to "[user] ",
+        )
+        for ((category, prefix) in expected) {
+            engine.events.emit(AgentEvent.Failure(category, "timeout"))
+            val error = viewModel.uiState.value.error
+            assertEquals(prefix, error?.label)
+            assertEquals("timeout", error?.message)
+        }
+        engine.events.emit(AgentEvent.Failure(ErrorCategory.TOOL, "[tool] already prefixed"))
+        assertEquals("", viewModel.uiState.value.error?.label)
+    }
+
+    @Test
+    fun usageAndCostAreProjected() = runTest {
+        val engine = FakeChatEngine()
+        val viewModel = ChatViewModel(engine)
+        engine.applyState(
+            AgentState(
+                sessionId = "session-1",
+                contextTokens = 12_345,
+                totalCostUsd = 0.42,
+                turnCount = 7,
+            ),
+        )
+        val state = viewModel.uiState.value
+        assertEquals(12_345, state.contextTokens)
+        assertEquals(0.42, state.totalCostUsd, 0.0001)
+        assertEquals(7, state.turnCount)
+    }
+
+    @Test
+    fun agentEndRefreshesSessions() = runTest {
+        val engine = FakeChatEngine()
+        ChatViewModel(engine)
+        val before = engine.refreshCalls
+        engine.events.emit(AgentEvent.AgentEnd(messages = emptyList()))
+        assertTrue(engine.refreshCalls > before)
     }
 }

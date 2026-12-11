@@ -5,23 +5,35 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-actual fun formatTimestamp(epochMillis: Long): String {
+actual fun formatTimestamp(epochMillis: Long): String =
+    formatSessionTime(epochMillis, System.currentTimeMillis())
+
+internal actual fun formatSessionTime(epochMillis: Long, nowMillis: Long): String {
     if (epochMillis <= 0L) return ""
-    val now = Calendar.getInstance()
-    val then = Calendar.getInstance().apply { timeInMillis = epochMillis }
     val clock = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(epochMillis))
-    return when {
-        isSameDay(now, then) -> "今天 $clock"
-        isYesterday(now, then) -> "昨天 $clock"
-        else -> SimpleDateFormat("MM-dd", Locale.getDefault()).format(Date(epochMillis))
+    return when (sessionTimeGroup(epochMillis, nowMillis)) {
+        SessionTimeGroup.TODAY -> "今天 $clock"
+        SessionTimeGroup.YESTERDAY -> "昨天 $clock"
+        SessionTimeGroup.EARLIER -> SimpleDateFormat("MM-dd", Locale.getDefault()).format(Date(epochMillis))
     }
 }
 
-private fun isSameDay(now: Calendar, then: Calendar): Boolean =
-    now.get(Calendar.YEAR) == then.get(Calendar.YEAR) &&
-        now.get(Calendar.DAY_OF_YEAR) == then.get(Calendar.DAY_OF_YEAR)
-
-private fun isYesterday(now: Calendar, then: Calendar): Boolean {
-    val yesterday = (now.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, -1) }
-    return isSameDay(yesterday, then)
+internal actual fun sessionTimeGroup(epochMillis: Long, nowMillis: Long): SessionTimeGroup {
+    val now = calendar(nowMillis)
+    val then = calendar(epochMillis)
+    val yesterday = calendar(nowMillis).apply { add(Calendar.DAY_OF_YEAR, -1) }
+    return when {
+        isSameDay(now, then) -> SessionTimeGroup.TODAY
+        isSameDay(yesterday, then) -> SessionTimeGroup.YESTERDAY
+        else -> SessionTimeGroup.EARLIER
+    }
 }
+
+internal actual fun currentEpochMillis(): Long = System.currentTimeMillis()
+
+private fun calendar(epochMillis: Long): Calendar =
+    Calendar.getInstance().apply { timeInMillis = epochMillis }
+
+private fun isSameDay(a: Calendar, b: Calendar): Boolean =
+    a.get(Calendar.YEAR) == b.get(Calendar.YEAR) &&
+        a.get(Calendar.DAY_OF_YEAR) == b.get(Calendar.DAY_OF_YEAR)

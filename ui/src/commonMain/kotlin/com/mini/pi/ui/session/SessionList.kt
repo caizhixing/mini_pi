@@ -4,12 +4,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -21,7 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,12 +36,13 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import com.mini.pi.core.SessionSummary
-import com.mini.pi.ui.platform.formatTimestamp
 import com.mini.pi.ui.common.PiIconButton
 import com.mini.pi.ui.common.PiIcons
 import com.mini.pi.ui.common.PiTextButton
+import com.mini.pi.ui.platform.SessionTimeGroup
+import com.mini.pi.ui.platform.currentEpochMillis
+import com.mini.pi.ui.platform.sessionTimeGroup
 import com.mini.pi.ui.theme.LocalMiniPiColors
 import com.mini.pi.ui.theme.MiniPiShapes
 import com.mini.pi.ui.theme.MiniPiSizes
@@ -60,6 +58,7 @@ internal fun SessionListPanel(
     onOpenSession: (SessionSummary) -> Unit,
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
+    nowMillis: Long = currentEpochMillis(),
 ) {
     if (collapsed) {
         SessionRail(
@@ -80,6 +79,7 @@ internal fun SessionListPanel(
             onOpenSession = onOpenSession,
             onRefresh = onRefresh,
             modifier = modifier,
+            nowMillis = nowMillis,
         )
     }
 }
@@ -93,8 +93,10 @@ private fun SessionExpanded(
     onOpenSession: (SessionSummary) -> Unit,
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
+    nowMillis: Long,
 ) {
     val colors = LocalMiniPiColors.current
+    val entries = remember(sessions, nowMillis) { groupSessions(sessions, nowMillis) }
     Column(
         modifier = modifier
             .width(MiniPiSizes.sidebarWidth)
@@ -110,56 +112,94 @@ private fun SessionExpanded(
                 )
             },
     ) {
-        Row(
-            Modifier.fillMaxWidth().height(MiniPiSizes.appBarHeight).padding(start = MiniPiSpacing.lg, end = MiniPiSpacing.xs),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = "会话",
-                style = MaterialTheme.typography.titleMedium,
-                color = colors.textPrimary,
-            )
-            Spacer(Modifier.weight(1f))
-            PiIconButton(PiIcons.ChevronLeft, "收起会话列表", onToggleCollapse)
-        }
+        SessionHeader(onToggleCollapse)
         NewSessionButton(onClick = onNewSession, modifier = Modifier.padding(horizontal = MiniPiSpacing.md))
         Box(Modifier.weight(1f)) {
             if (sessions.isEmpty()) {
-                Column(
-                    Modifier.fillMaxSize(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Text(
-                        text = "还没有会话",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.textSecondary,
-                    )
-                }
+                SessionEmptyState()
             } else {
                 LazyColumn(Modifier.fillMaxSize().padding(top = MiniPiSpacing.sm)) {
-                    items(sessions, key = { it.id }) { session ->
-                        SessionRow(
-                            session = session,
-                            selected = session.id == selectedSessionId,
-                            onClick = { onOpenSession(session) },
-                        )
+                    items(entries, key = { it.key }) { entry ->
+                        when (entry) {
+                            is SessionListEntry.Group -> SessionGroupHeader(entry.group.label)
+                            is SessionListEntry.SessionEntry -> SessionRow(
+                                session = entry.session,
+                                selected = entry.session.id == selectedSessionId,
+                                onClick = { onOpenSession(entry.session) },
+                                nowMillis = nowMillis,
+                            )
+                        }
                     }
                 }
             }
         }
-        Row(
-            Modifier.fillMaxWidth().height(MiniPiSizes.newSessionButtonHeight).padding(horizontal = MiniPiSpacing.md),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = "共 ${sessions.size} 个会话",
-                style = MaterialTheme.typography.labelSmall,
-                color = colors.textSecondary,
-            )
-            Spacer(Modifier.weight(1f))
-            PiTextButton(text = "刷新", onClick = onRefresh)
-        }
+        SessionFooter(count = sessions.size, onRefresh = onRefresh)
+    }
+}
+
+@Composable
+private fun SessionHeader(onToggleCollapse: () -> Unit) {
+    val colors = LocalMiniPiColors.current
+    Row(
+        Modifier.fillMaxWidth().height(MiniPiSizes.appBarHeight).padding(start = MiniPiSpacing.lg, end = MiniPiSpacing.xs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = "会话",
+            style = MaterialTheme.typography.titleMedium,
+            color = colors.textPrimary,
+        )
+        Spacer(Modifier.weight(1f))
+        PiIconButton(PiIcons.ChevronLeft, "收起会话列表", onToggleCollapse)
+    }
+}
+
+@Composable
+private fun SessionGroupHeader(label: String) {
+    val colors = LocalMiniPiColors.current
+    Text(
+        text = label,
+        style = MaterialTheme.typography.labelSmall,
+        color = colors.textSecondary,
+        modifier = Modifier.padding(
+            start = MiniPiSpacing.md,
+            end = MiniPiSpacing.md,
+            top = MiniPiSpacing.sm,
+            bottom = MiniPiSpacing.xs,
+        ),
+    )
+}
+
+@Composable
+private fun SessionEmptyState() {
+    val colors = LocalMiniPiColors.current
+    Column(
+        Modifier.fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(
+            text = "还没有会话",
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.textSecondary,
+        )
+    }
+}
+
+@Composable
+private fun SessionFooter(count: Int, onRefresh: () -> Unit) {
+    val colors = LocalMiniPiColors.current
+    Row(
+        Modifier.fillMaxWidth().height(MiniPiSizes.newSessionButtonHeight).padding(horizontal = MiniPiSpacing.md),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = "共 $count 个会话",
+            style = MaterialTheme.typography.labelSmall,
+            color = colors.textSecondary,
+        )
+        Spacer(Modifier.weight(1f))
+        PiTextButton(text = "刷新", onClick = onRefresh)
     }
 }
 
@@ -187,62 +227,6 @@ private fun NewSessionButton(onClick: () -> Unit, modifier: Modifier = Modifier)
             text = "新建会话",
             style = MaterialTheme.typography.labelLarge,
             color = colors.accent,
-        )
-    }
-}
-
-@Composable
-private fun SessionRow(session: SessionSummary, selected: Boolean, onClick: () -> Unit) {
-    val colors = LocalMiniPiColors.current
-    val interactionSource = remember { MutableInteractionSource() }
-    val hovered by interactionSource.collectIsHoveredAsState()
-    val focused by interactionSource.collectIsFocusedAsState()
-    val title = session.title.ifBlank { "未命名会话" }
-    val background = when {
-        selected -> colors.accentMuted
-        hovered -> colors.surfaceMuted
-        else -> colors.surface
-    }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(MiniPiSizes.sessionRowHeight)
-            .background(background)
-            .then(if (focused) Modifier.border(MiniPiSizes.border, colors.accent) else Modifier)
-            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
-            .pointerHoverIcon(PointerIcon.Hand)
-            .semantics {
-                contentDescription = "打开会话 $title"
-                role = Role.Button
-            },
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.width(MiniPiSizes.toolIndicator).fillMaxHeight().background(if (selected) colors.accent else colors.surface))
-        Column(
-            Modifier
-                .weight(1f)
-                .padding(horizontal = MiniPiSpacing.md),
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (selected) colors.textPrimary else colors.textSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = "${session.messageCount} 条消息",
-                style = MaterialTheme.typography.labelSmall,
-                color = colors.textSecondary,
-            )
-        }
-        Text(
-            text = formatTimestamp(session.createdAt),
-            style = MaterialTheme.typography.labelSmall,
-            color = colors.textSecondary,
-            maxLines = 1,
-            modifier = Modifier.padding(end = MiniPiSpacing.md).width(MiniPiSizes.sessionTimeWidth),
-            overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -302,4 +286,30 @@ private fun SessionRail(
         }
         PiIconButton(PiIcons.Refresh, "刷新会话列表", onRefresh)
     }
+}
+
+internal sealed interface SessionListEntry {
+    val key: String
+
+    data class Group(val group: SessionTimeGroup) : SessionListEntry {
+        override val key: String get() = "group-${group.name}"
+    }
+
+    data class SessionEntry(val session: SessionSummary) : SessionListEntry {
+        override val key: String get() = session.id
+    }
+}
+
+internal fun groupSessions(sessions: List<SessionSummary>, nowMillis: Long): List<SessionListEntry> {
+    val entries = mutableListOf<SessionListEntry>()
+    var current: SessionTimeGroup? = null
+    sessions.sortedByDescending { it.createdAt }.forEach { session ->
+        val group = sessionTimeGroup(session.createdAt, nowMillis)
+        if (group != current) {
+            entries += SessionListEntry.Group(group)
+            current = group
+        }
+        entries += SessionListEntry.SessionEntry(session)
+    }
+    return entries
 }

@@ -58,7 +58,7 @@ internal fun MiniPiAppContent(
         )
     }
     PlatformBackHandler(
-        enabled = drawerOpen || (route == AppRoute.SETTINGS && state.isConfigured),
+        enabled = drawerOpen || route == AppRoute.SETTINGS,
     ) {
         if (drawerOpen) drawerOpen = false else route = AppRoute.CHAT
     }
@@ -114,7 +114,7 @@ private fun SettingsRoute(
         return
     }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        Box(Modifier.widthIn(max = MiniPiSizes.readingMaxWidth).fillMaxWidth().fillMaxHeight()) {
+        Box(Modifier.widthIn(max = MiniPiSizes.settingsMaxWidth).fillMaxWidth().fillMaxHeight()) {
             content()
         }
     }
@@ -134,6 +134,7 @@ private fun CompactLayout(
             modifier = Modifier.fillMaxSize(),
             showSessionsButton = true,
             onToggleSessions = { onDrawerChange(true) },
+            showStatus = false,
         )
         SessionSheet(visible = drawerOpen, onDismiss = { onDrawerChange(false) }) {
             SessionPanel(state, actions, collapsed = false, onToggleCollapse = {})
@@ -193,7 +194,7 @@ private fun SessionPanel(
 ) {
     SessionListPanel(
         sessions = state.sessions,
-        selectedSessionId = null,
+        selectedSessionId = state.currentSessionId,
         collapsed = collapsed,
         onToggleCollapse = onToggleCollapse,
         onNewSession = actions.onNewSession,

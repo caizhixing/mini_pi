@@ -7,11 +7,13 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -33,12 +35,12 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.unit.dp
 import com.mini.pi.core.ChatMessage
-import com.mini.pi.core.MessageRole
-import com.mini.pi.ui.common.PiPill
 import com.mini.pi.ui.common.PiIcons
+import com.mini.pi.ui.common.PiPill
+import com.mini.pi.ui.platform.PiPlatform
 import com.mini.pi.ui.platform.formatTimestamp
+import com.mini.pi.ui.platform.piPlatform
 import com.mini.pi.ui.theme.LocalMiniPiColors
 import com.mini.pi.ui.theme.MiniPiMotion
 import com.mini.pi.ui.theme.MiniPiShapes
@@ -50,18 +52,23 @@ internal fun UserMessageBubble(message: ChatMessage, modifier: Modifier = Modifi
     val colors = LocalMiniPiColors.current
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
         Box(
-            Modifier
-                .widthIn(max = MiniPiSizes.messageBubbleMaxWidth)
-                .clip(MiniPiShapes.lg)
-                .background(colors.accentMuted)
-                .padding(horizontal = MiniPiSpacing.md, vertical = MiniPiSpacing.sm),
+            Modifier.fillMaxWidth(MiniPiSizes.messageBubbleFraction),
+            contentAlignment = Alignment.CenterEnd,
         ) {
-            SelectionContainer {
-                Text(
-                    text = message.content,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.textPrimary,
-                )
+            Box(
+                Modifier
+                    .widthIn(max = MiniPiSizes.messageBubbleMaxWidth)
+                    .clip(MiniPiShapes.lg)
+                    .background(if (colors.isDark) colors.surfaceElevated else colors.surfaceMuted)
+                    .padding(horizontal = MiniPiSpacing.lg, vertical = MiniPiSpacing.md),
+            ) {
+                SelectionContainer {
+                    Text(
+                        text = message.content,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = colors.textPrimary,
+                    )
+                }
             }
         }
     }
@@ -69,10 +76,17 @@ internal fun UserMessageBubble(message: ChatMessage, modifier: Modifier = Modifi
 
 @Composable
 internal fun AssistantMessageRow(message: ChatMessage, modifier: Modifier = Modifier) {
-    Column(modifier.fillMaxWidth()) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val hovered by interactionSource.collectIsHoveredAsState()
+    val metaAlwaysVisible = piPlatform != PiPlatform.DESKTOP
+    Column(modifier.fillMaxWidth().hoverable(interactionSource)) {
         AssistantMessageContent(message.content)
         if (message.content.isNotBlank()) {
-            MessageMetaRow(createdAt = message.createdAt, textToCopy = message.content)
+            MessageMetaRow(
+                createdAt = message.createdAt,
+                textToCopy = message.content,
+                visible = metaAlwaysVisible || hovered,
+            )
         }
     }
 }
@@ -110,6 +124,16 @@ private fun StreamingCursor() {
 
 @Composable
 internal fun SystemMessagePill(message: ChatMessage, modifier: Modifier = Modifier) {
+    val isCompaction = message.content.startsWith(COMPACTION_PREFIX)
+    if (isCompaction) {
+        CompactionPill(message, modifier)
+    } else {
+        SystemPromptPill(message, modifier)
+    }
+}
+
+@Composable
+private fun CompactionPill(message: ChatMessage, modifier: Modifier = Modifier) {
     val colors = LocalMiniPiColors.current
     val summary = remember(message.content) {
         message.content.removePrefix(COMPACTION_PREFIX).trim()
@@ -138,9 +162,35 @@ internal fun SystemMessagePill(message: ChatMessage, modifier: Modifier = Modifi
 }
 
 @Composable
-internal fun MessageMetaRow(createdAt: Long, textToCopy: String) {
+private fun SystemPromptPill(message: ChatMessage, modifier: Modifier = Modifier) {
     val colors = LocalMiniPiColors.current
-    val clipboard = LocalClipboardManager.current
+    var expanded by remember(message.content) { mutableStateOf(false) }
+    Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.clickable { expanded = !expanded }) {
+            PiPill(text = "系统提示词")
+        }
+        if (expanded) {
+            Box(
+                Modifier
+                    .padding(top = MiniPiSpacing.xs)
+                    .clip(MiniPiShapes.md)
+                    .background(colors.surfaceMuted)
+                    .padding(MiniPiSpacing.md),
+            ) {
+                Text(
+                    text = message.content,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.textSecondary,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun MessageMetaRow(createdAt: Long, textToCopy: String, visible: Boolean) {
+    if (!visible) return
+    val colors = LocalMiniPiColors.current
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(MiniPiSpacing.xs),

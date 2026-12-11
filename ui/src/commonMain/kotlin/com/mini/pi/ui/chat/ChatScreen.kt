@@ -10,8 +10,10 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -27,7 +29,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.mini.pi.core.MessageRole
 import com.mini.pi.ui.common.PiIcons
 import com.mini.pi.ui.theme.LocalMiniPiColors
 import com.mini.pi.ui.theme.MiniPiShapes
@@ -42,15 +46,10 @@ internal fun ChatScreen(
     modifier: Modifier = Modifier,
     showSessionsButton: Boolean = false,
     onToggleSessions: (() -> Unit)? = null,
-    bottomInset: androidx.compose.ui.unit.Dp = 0.dp,
+    bottomInset: Dp = 0.dp,
+    showStatus: Boolean = true,
 ) {
     val colors = LocalMiniPiColors.current
-    var dismissedError by remember { mutableStateOf<ChatError?>(null) }
-    val visibleError = state.error?.takeIf { it != dismissedError }
-    if (state.error == null) dismissedError = null
-    val lastUserInput = remember(state.messages) {
-        state.messages.lastOrNull { it.role == com.mini.pi.core.MessageRole.USER }?.content
-    }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val isAtBottom by remember {
@@ -75,61 +74,105 @@ internal fun ChatScreen(
             onNewSession = actions.onNewSession,
             onOpenSettings = actions.onOpenSettings,
             onToggleSessions = onToggleSessions.takeIf { showSessionsButton },
-            showStatus = true,
+            showStatus = showStatus,
         )
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            when {
-                !state.initialized -> ChatLoadingState()
-                state.messages.isEmpty() && !state.isStreaming -> ChatEmptyState(
-                    isConfigured = state.isConfigured,
-                    onOpenSettings = actions.onOpenSettings,
-                )
-                else -> ChatMessageList(
-                    state = state,
-                    listState = listState,
-                    contentPadding = PaddingValues(vertical = MiniPiSpacing.md),
-                )
-            }
-            if (!isAtBottom && itemCount > 0) {
-                ScrollToBottomButton(
-                    onClick = { scope.launch { listState.animateScrollToItem(itemCount - 1) } },
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(MiniPiSpacing.md),
-                )
-            }
-        }
-        Column(Modifier.fillMaxWidth()) {
-            if (visibleError != null) {
-                ChatErrorBanner(
-                    error = visibleError,
-                    onDismiss = { dismissedError = visibleError },
-                    onRetry = lastUserInput?.let { retryText ->
-                        {
-                            actions.onInputChange(retryText)
-                            actions.onSend()
-                        }
-                    },
-                    modifier = Modifier.padding(horizontal = MiniPiSpacing.md),
-                )
-            }
-            if (!state.isConfigured) {
-                ChatConfiguredBanner(
-                    onOpenSettings = actions.onOpenSettings,
-                    modifier = Modifier.padding(horizontal = MiniPiSpacing.md, vertical = MiniPiSpacing.xs),
-                )
-            }
-            ChatInputBar(
-                input = state.input,
-                canSend = state.canSend,
-                isStreaming = state.isStreaming,
+        ChatMessageArea(
+            state = state,
+            listState = listState,
+            itemCount = itemCount,
+            isAtBottom = isAtBottom,
+            onOpenSettings = actions.onOpenSettings,
+            onScrollToBottom = { scope.launch { listState.animateScrollToItem(itemCount - 1) } },
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+        )
+        ChatBottomArea(
+            state = state,
+            actions = actions,
+            bottomInset = bottomInset,
+            showStatus = showStatus,
+        )
+    }
+}
+
+@Composable
+private fun ChatMessageArea(
+    state: ChatUiState,
+    listState: LazyListState,
+    itemCount: Int,
+    isAtBottom: Boolean,
+    onOpenSettings: () -> Unit,
+    onScrollToBottom: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(modifier) {
+        when {
+            !state.initialized -> ChatLoadingState()
+            state.messages.isEmpty() && !state.isStreaming -> ChatEmptyState(
                 isConfigured = state.isConfigured,
-                onInputChange = actions.onInputChange,
-                onSend = actions.onSend,
-                onAbort = actions.onAbort,
-                onOpenSettings = actions.onOpenSettings,
+                onOpenSettings = onOpenSettings,
             )
-            Spacer(Modifier.size(bottomInset))
+            else -> ChatMessageList(
+                state = state,
+                listState = listState,
+                contentPadding = PaddingValues(vertical = MiniPiSpacing.md),
+            )
+        }
+        if (!isAtBottom && itemCount > 0) {
+            ScrollToBottomButton(
+                onClick = onScrollToBottom,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(MiniPiSpacing.md),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ChatBottomArea(
+    state: ChatUiState,
+    actions: ChatActions,
+    bottomInset: Dp,
+    showStatus: Boolean,
+) {
+    var dismissedError by remember { mutableStateOf<ChatError?>(null) }
+    val visibleError = state.error?.takeIf { it != dismissedError }
+    if (state.error == null) dismissedError = null
+    val lastUserInput = remember(state.messages) {
+        state.messages.lastOrNull { it.role == MessageRole.USER }?.content
+    }
+    Column(Modifier.fillMaxWidth()) {
+        if (visibleError != null) {
+            ChatErrorBanner(
+                error = visibleError,
+                onDismiss = { dismissedError = visibleError },
+                onRetry = lastUserInput?.let { retryText ->
+                    {
+                        actions.onInputChange(retryText)
+                        actions.onSend()
+                    }
+                },
+                modifier = Modifier.padding(horizontal = MiniPiSpacing.md),
+            )
+        }
+        if (!state.isConfigured) {
+            ChatConfiguredBanner(
+                onOpenSettings = actions.onOpenSettings,
+                modifier = Modifier.padding(horizontal = MiniPiSpacing.md, vertical = MiniPiSpacing.xs),
+            )
+        }
+        ChatInputBar(
+            input = state.input,
+            canSend = state.canSend,
+            isStreaming = state.isStreaming,
+            isConfigured = state.isConfigured,
+            onInputChange = actions.onInputChange,
+            onSend = actions.onSend,
+            onAbort = actions.onAbort,
+            onOpenSettings = actions.onOpenSettings,
+        )
+        Spacer(Modifier.height(bottomInset))
+        if (showStatus) {
             ChatStatusBar(
                 contextTokens = state.contextTokens,
                 contextWindow = state.settings.contextWindow,

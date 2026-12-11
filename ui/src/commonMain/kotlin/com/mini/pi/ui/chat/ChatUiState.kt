@@ -23,6 +23,7 @@ data class ChatUiState(
     val contextTokens: Int = 0,
     val totalCostUsd: Double = 0.0,
     val turnCount: Int = 0,
+    val currentSessionId: String? = null,
 ) {
     val currentConfirmation: ConfirmationRequest?
         get() = confirmations.firstOrNull()

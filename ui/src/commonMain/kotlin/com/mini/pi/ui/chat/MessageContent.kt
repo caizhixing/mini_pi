@@ -28,7 +28,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mini.pi.ui.common.PiIconButton
 import com.mini.pi.ui.common.PiIcons
@@ -68,7 +67,6 @@ private fun CodeBlock(language: String?, code: String) {
     var copied by remember(code) { mutableStateOf(false) }
     val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
-    val visibleCode = if (expanded) code else lines.take(MiniPiSizes.codeFoldLines).joinToString("\n")
     Column(
         Modifier
             .fillMaxWidth()
@@ -76,48 +74,22 @@ private fun CodeBlock(language: String?, code: String) {
             .border(MiniPiSizes.border, colors.border, MiniPiShapes.md)
             .background(colors.surfaceMuted),
     ) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .height(MiniPiSizes.codeHeaderHeight)
-                .padding(start = MiniPiSpacing.md, end = MiniPiSpacing.xs),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = language?.takeIf { it.isNotBlank() } ?: "代码",
-                style = MaterialTheme.typography.labelMedium,
-                color = colors.textSecondary,
-            )
-            Spacer(Modifier.weight(1f))
-            PiIconButton(
-                icon = if (copied) PiIcons.Check else PiIcons.Copy,
-                contentDescription = if (copied) "已复制代码" else "复制代码",
-                onClick = {
-                    clipboard.setText(AnnotatedString(code))
-                    copied = true
-                    scope.launch {
-                        delay(2_000)
-                        copied = false
-                    }
-                },
-                tint = if (copied) colors.accent else colors.textSecondary,
-            )
-        }
+        CodeBlockHeader(
+            language = language,
+            copied = copied,
+            onCopy = {
+                clipboard.setText(AnnotatedString(code))
+                copied = true
+                scope.launch {
+                    delay(2_000)
+                    copied = false
+                }
+            },
+        )
         Row(Modifier.fillMaxWidth().height(MiniPiSizes.border).background(colors.border)) {}
-        Column(
-            Modifier
-                .horizontalScroll(rememberScrollState())
-                .padding(MiniPiSpacing.md),
-        ) {
-            Text(
-                text = visibleCode,
-                fontFamily = FontFamily.Monospace,
-                fontSize = 13.sp,
-                lineHeight = 20.sp,
-                color = colors.textPrimary,
-                modifier = Modifier.semantics { contentDescription = "代码块" },
-            )
-        }
+        CodeText(
+            code = if (expanded) code else lines.take(MiniPiSizes.codeFoldLines).joinToString("\n"),
+        )
         if (!expanded) {
             PiTextButton(
                 text = "展开全部（${lines.size} 行）",
@@ -126,5 +98,53 @@ private fun CodeBlock(language: String?, code: String) {
                 color = colors.accent,
             )
         }
+    }
+}
+
+@Composable
+private fun CodeBlockHeader(
+    language: String?,
+    copied: Boolean,
+    onCopy: () -> Unit,
+) {
+    val colors = LocalMiniPiColors.current
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(MiniPiSizes.codeHeaderHeight)
+            .padding(start = MiniPiSpacing.md, end = MiniPiSpacing.xs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = language?.takeIf { it.isNotBlank() } ?: "代码",
+            style = MaterialTheme.typography.labelMedium,
+            color = colors.textSecondary,
+        )
+        Spacer(Modifier.weight(1f))
+        PiIconButton(
+            icon = if (copied) PiIcons.Check else PiIcons.Copy,
+            contentDescription = if (copied) "已复制代码" else "复制代码",
+            onClick = onCopy,
+            tint = if (copied) colors.accent else colors.textSecondary,
+        )
+    }
+}
+
+@Composable
+private fun CodeText(code: String) {
+    val colors = LocalMiniPiColors.current
+    Column(
+        Modifier
+            .horizontalScroll(rememberScrollState())
+            .padding(MiniPiSpacing.md),
+    ) {
+        Text(
+            text = code,
+            fontFamily = FontFamily.Monospace,
+            fontSize = 13.sp,
+            lineHeight = 20.sp,
+            color = colors.textPrimary,
+            modifier = Modifier.semantics { contentDescription = "代码块" },
+        )
     }
 }

@@ -36,6 +36,10 @@ internal class FakeChatEngine(
         return true
     }
 
+    fun applyState(next: AgentState) {
+        state.value = next
+    }
+
     override fun send(text: String) {
         sent += text
     }

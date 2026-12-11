@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
@@ -32,13 +31,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.error
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.ui.unit.dp
 import com.mini.pi.shared.domain.ThemeMode
 import com.mini.pi.ui.common.PiIconButton
 import com.mini.pi.ui.common.PiIcons
@@ -104,30 +105,21 @@ internal fun SettingsTextField(
                 .clip(MiniPiShapes.md)
                 .background(colors.surfaceMuted)
                 .border(MiniPiSizes.border, borderColor, MiniPiShapes.md)
+                .semantics { if (error != null) error(error) }
                 .padding(start = MiniPiSpacing.md, end = MiniPiSpacing.xs, top = MiniPiSpacing.xs, bottom = MiniPiSpacing.xs),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.weight(1f)) {
-                if (value.isEmpty() && hint != null) {
-                    Text(
-                        text = hint,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.textDisabled,
-                    )
-                }
-                BasicTextField(
-                    value = value,
-                    onValueChange = onValueChange,
-                    modifier = Modifier.fillMaxWidth(),
-                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.textPrimary),
-                    keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
-                    singleLine = singleLine,
-                    minLines = minLines,
-                    visualTransformation = visualTransformation,
-                    interactionSource = interactionSource,
-                    cursorBrush = SolidColor(colors.accent),
-                )
-            }
+            FieldEditor(
+                value = value,
+                onValueChange = onValueChange,
+                hint = hint,
+                singleLine = singleLine,
+                minLines = minLines,
+                keyboardType = keyboardType,
+                visualTransformation = visualTransformation,
+                interactionSource = interactionSource,
+                modifier = Modifier.weight(1f),
+            )
             if (trailing != null) {
                 trailing()
             }
@@ -137,8 +129,48 @@ internal fun SettingsTextField(
                 text = error,
                 style = MaterialTheme.typography.labelSmall,
                 color = colors.error,
+                modifier = Modifier.semantics {
+                    liveRegion = LiveRegionMode.Polite
+                    this.error(error)
+                },
             )
         }
+    }
+}
+
+@Composable
+private fun FieldEditor(
+    value: String,
+    onValueChange: (String) -> Unit,
+    hint: String?,
+    singleLine: Boolean,
+    minLines: Int,
+    keyboardType: KeyboardType,
+    visualTransformation: VisualTransformation,
+    interactionSource: MutableInteractionSource,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalMiniPiColors.current
+    Box(modifier) {
+        if (value.isEmpty() && hint != null) {
+            Text(
+                text = hint,
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.textDisabled,
+            )
+        }
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            modifier = Modifier.fillMaxWidth(),
+            textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.textPrimary),
+            keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+            singleLine = singleLine,
+            minLines = minLines,
+            visualTransformation = visualTransformation,
+            interactionSource = interactionSource,
+            cursorBrush = SolidColor(colors.accent),
+        )
     }
 }
 
@@ -150,7 +182,6 @@ internal fun SettingsPasswordField(
     onValueChange: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = LocalMiniPiColors.current
     SettingsTextField(
         label = "API Key",
         value = value,

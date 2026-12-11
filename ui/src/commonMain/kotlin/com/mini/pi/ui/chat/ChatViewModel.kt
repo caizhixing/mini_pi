@@ -51,6 +51,7 @@ class ChatViewModel(private val engine: ChatEngine) : ViewModel() {
             contextTokens = agent.contextTokens,
             totalCostUsd = agent.totalCostUsd,
             turnCount = agent.turnCount,
+            currentSessionId = agent.sessionId.takeIf { it.isNotBlank() },
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, ChatUiState())
 

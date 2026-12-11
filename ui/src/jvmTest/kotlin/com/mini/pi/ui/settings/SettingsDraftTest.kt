@@ -63,10 +63,21 @@ class SettingsDraftTest {
     }
 
     @Test
+    fun contextWindowBelowSyncMinimumIsRejected() {
+        val draft = SettingsDraft.from(AppSettings()).copy(contextWindow = (SettingsLimits.MIN_CONTEXT_WINDOW - 1).toString())
+        assertFalse(draft.isValid)
+        assertNotNull(draft.errors[SettingsField.CONTEXT_WINDOW])
+        assertEquals(
+            "上下文窗口需在 ${SettingsLimits.MIN_CONTEXT_WINDOW}–${SettingsLimits.MAX_CONTEXT_WINDOW} 之间",
+            draft.errors[SettingsField.CONTEXT_WINDOW],
+        )
+    }
+
+    @Test
     fun keepRecentTokensCannotExceedContextWindow() {
         val draft = SettingsDraft.from(AppSettings()).copy(
-            contextWindow = "1000",
-            keepRecentTokens = "2000",
+            contextWindow = "4000",
+            keepRecentTokens = "5000",
         )
         assertFalse(draft.isValid)
         assertNotNull(draft.errors[SettingsField.KEEP_RECENT_TOKENS])

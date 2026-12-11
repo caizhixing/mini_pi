@@ -23,8 +23,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import com.mini.pi.shared.domain.AppSettings
 import com.mini.pi.ui.common.PiIconButton
 import com.mini.pi.ui.common.PiIcons
@@ -43,7 +46,7 @@ internal fun SettingsScreen(
     onSave: (AppSettings, () -> Unit) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
-    contentMaxWidth: androidx.compose.ui.unit.Dp = MiniPiSizes.settingsMaxWidth,
+    contentMaxWidth: Dp = MiniPiSizes.settingsMaxWidth,
 ) {
     val colors = LocalMiniPiColors.current
     var draft by remember(settings) { mutableStateOf(SettingsDraft.from(settings)) }
@@ -53,46 +56,25 @@ internal fun SettingsScreen(
     val errors = draft.errors
     LaunchedEffect(saved) {
         if (saved) {
-            delay(3_000)
-            saved = false
+            delay(700)
+            onBack()
         }
     }
     Column(modifier.fillMaxSize().background(colors.background)) {
         SettingsTopBar(saved = saved, onBack = onBack)
-        Box(
-            Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState()),
-            contentAlignment = Alignment.TopCenter,
-        ) {
-            Column(
-                Modifier
-                    .widthIn(max = contentMaxWidth)
-                    .fillMaxWidth()
-                    .padding(horizontal = MiniPiSpacing.lg, vertical = MiniPiSpacing.md),
-                verticalArrangement = Arrangement.spacedBy(MiniPiSpacing.md),
-            ) {
-                ConnectionSection(
-                    draft = draft,
-                    apiKeyVisible = apiKeyVisible,
-                    errors = errors,
-                    onApiKeyVisibilityChange = { apiKeyVisible = !apiKeyVisible },
-                    onDraftChange = { draft = it },
-                )
-                ContextSection(draft = draft, errors = errors, onDraftChange = { draft = it })
-                RequestSection(draft = draft, errors = errors, onDraftChange = { draft = it })
-                ExtraInstructionsSection(draft = draft, errors = errors, onDraftChange = { draft = it })
-                SafetySection(draft = draft, onDraftChange = { draft = it })
-                AppearanceSection(draft = draft, onDraftChange = { draft = it })
-            }
-        }
-        SettingsSaveBar(
+        SettingsContent(
             draft = draft,
-            original = SettingsDraft.from(settings),
+            errors = errors,
+            apiKeyVisible = apiKeyVisible,
+            contentMaxWidth = contentMaxWidth,
+            onApiKeyVisibilityChange = { apiKeyVisible = !apiKeyVisible },
+            onDraftChange = { draft = it },
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+        )
+        SettingsSaveBar(
             saving = saving,
             errorCount = errors.size,
-            onReset = { draft = SettingsDraft.from(settings) },
+            onCancel = onBack,
             onSave = save@{
                 val target = draft.toSettings() ?: return@save
                 saving = true
@@ -102,6 +84,43 @@ internal fun SettingsScreen(
                 }
             },
         )
+    }
+}
+
+@Composable
+private fun SettingsContent(
+    draft: SettingsDraft,
+    errors: Map<SettingsField, String>,
+    apiKeyVisible: Boolean,
+    contentMaxWidth: Dp,
+    onApiKeyVisibilityChange: () -> Unit,
+    onDraftChange: (SettingsDraft) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier.verticalScroll(rememberScrollState()),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        Column(
+            Modifier
+                .widthIn(max = contentMaxWidth)
+                .fillMaxWidth()
+                .padding(horizontal = MiniPiSpacing.lg, vertical = MiniPiSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(MiniPiSpacing.md),
+        ) {
+            ConnectionSection(
+                draft = draft,
+                apiKeyVisible = apiKeyVisible,
+                errors = errors,
+                onApiKeyVisibilityChange = onApiKeyVisibilityChange,
+                onDraftChange = onDraftChange,
+            )
+            ContextSection(draft = draft, errors = errors, onDraftChange = onDraftChange)
+            RequestSection(draft = draft, errors = errors, onDraftChange = onDraftChange)
+            ExtraInstructionsSection(draft = draft, errors = errors, onDraftChange = onDraftChange)
+            SafetySection(draft = draft, onDraftChange = onDraftChange)
+            AppearanceSection(draft = draft, onDraftChange = onDraftChange)
+        }
     }
 }
 
@@ -134,11 +153,9 @@ private fun SettingsTopBar(saved: Boolean, onBack: () -> Unit) {
 
 @Composable
 private fun SettingsSaveBar(
-    draft: SettingsDraft,
-    original: SettingsDraft,
     saving: Boolean,
     errorCount: Int,
-    onReset: () -> Unit,
+    onCancel: () -> Unit,
     onSave: () -> Unit,
 ) {
     val colors = LocalMiniPiColors.current
@@ -155,6 +172,7 @@ private fun SettingsSaveBar(
                     text = "有 $errorCount 处输入需要修正",
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.error,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 )
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -164,15 +182,11 @@ private fun SettingsSaveBar(
                     color = colors.textSecondary,
                     modifier = Modifier.weight(1f),
                 )
-                PiTextButton(
-                    text = "重置",
-                    onClick = onReset,
-                    enabled = draft != original && !saving,
-                )
+                PiTextButton(text = "取消", onClick = onCancel, enabled = !saving)
                 PiPrimaryButton(
-                    text = if (saving) "保存中…" else "保存设置",
+                    text = if (saving) "保存中…" else "保存",
                     onClick = onSave,
-                    enabled = draft.isValid && !saving,
+                    enabled = !saving && errorCount == 0,
                 )
             }
         }

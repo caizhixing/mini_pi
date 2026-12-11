@@ -4,7 +4,7 @@ import com.mini.pi.shared.domain.AppSettings
 import com.mini.pi.shared.domain.ThemeMode
 
 internal object SettingsLimits {
-    const val MIN_CONTEXT_WINDOW = 1_000
+    const val MIN_CONTEXT_WINDOW = 4_000
     const val MAX_CONTEXT_WINDOW = 2_000_000
     const val MIN_OUTPUT_TOKENS = 128
     const val MAX_OUTPUT_TOKENS = 500_000
