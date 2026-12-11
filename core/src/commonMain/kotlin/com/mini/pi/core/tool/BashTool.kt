@@ -74,7 +74,9 @@ class BashTool(
     private fun truncateToBytes(text: String, maxBytes: Int): String {
         val bytes = text.encodeToByteArray()
         if (bytes.size <= maxBytes) return text
-        return bytes.copyOfRange(0, maxBytes).decodeToString()
+        var end = maxBytes
+        while (end > 0 && (bytes[end].toInt() and CONTINUATION_MASK) == CONTINUATION_PREFIX) end--
+        return bytes.copyOfRange(0, end).decodeToString()
     }
 
     private fun isReadOnly(command: String): Boolean {
@@ -103,9 +105,12 @@ class BashTool(
         val READ_ONLY_COMMANDS = setOf(
             "ls", "dir", "cat", "type", "pwd", "echo", "head", "tail", "wc", "grep",
             "which", "where", "whoami", "uname", "stat", "file", "tree", "du", "df",
-            "diff", "cmp", "printf", "less", "more", "basename", "dirname", "realpath",
+            "diff", "cmp", "printf", "basename", "dirname", "realpath",
             "readlink", "id", "hostname", "nproc", "true", "false",
         )
-        val WRITE_MARKERS = listOf(">", "|", ";", "&&", "`", "\$(", "\n", "\r")
+        val WRITE_MARKERS = listOf(">", "|", ";", "&", "`", "\$(", "\n", "\r")
+
+        const val CONTINUATION_MASK = 0xC0
+        const val CONTINUATION_PREFIX = 0x80
     }
 }

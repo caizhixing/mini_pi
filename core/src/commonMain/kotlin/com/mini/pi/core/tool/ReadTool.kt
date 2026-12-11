@@ -43,16 +43,12 @@ class ReadTool(private val workspace: Workspace) : AgentTool {
 
     private suspend fun readLines(call: ToolCall, path: String, args: JsonObject): ToolResult {
         val lines = splitLines(workspace.readText(path))
-        if (lines.isEmpty()) return toolResult(call, "")
         val offset = (args.intArg("offset") ?: 1).coerceAtLeast(1)
         val limit = (args.intArg("limit") ?: MAX_LINES).coerceIn(1, MAX_LINES)
-        if (offset > lines.size) {
-            return toolResult(
-                call,
-                "offset 越界：要求从第 $offset 行开始，但文件只有 ${lines.size} 行",
-                isError = true,
-            )
+        if (lines.isEmpty()) {
+            return if (offset > 1) outOfRange(call, offset, 0) else toolResult(call, "")
         }
+        if (offset > lines.size) return outOfRange(call, offset, lines.size)
         val start = offset - 1
         val endExclusive = minOf(start + limit, lines.size)
         val body = lines.subList(start, endExclusive).joinToString("\n")
@@ -60,6 +56,13 @@ class ReadTool(private val workspace: Workspace) : AgentTool {
         if (remaining == 0) return toolResult(call, body)
         return toolResult(call, body + "\n\n[还有 $remaining 行未读取，可用 offset=${endExclusive + 1} 继续读取]")
     }
+
+    private fun outOfRange(call: ToolCall, offset: Int, lineCount: Int): ToolResult =
+        toolResult(
+            call,
+            "offset 越界：要求从第 $offset 行开始，但文件只有 $lineCount 行",
+            isError = true,
+        )
 
     private fun splitLines(text: String): List<String> {
         if (text.isEmpty()) return emptyList()

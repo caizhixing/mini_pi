@@ -74,6 +74,16 @@ class ReadToolTest {
     }
 
     @Test
+    fun emptyFileWithOffsetBeyondStartIsError() = runBlocking {
+        temp.root.resolve("empty.txt").writeText("")
+
+        val result = tool.executeValidated(toolCall("read", """{"path":"empty.txt","offset":2}"""))
+
+        assertTrue(result.isError)
+        assertTrue(result.content.contains("越界"))
+    }
+
+    @Test
     fun missingFileIsErrorWithReason() = runBlocking {
         val result = tool.executeValidated(toolCall("read", """{"path":"missing.txt"}"""))
 
