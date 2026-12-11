@@ -112,6 +112,19 @@ v2 起默认深色主题（`theme_mode` 可切 `DARK`/`LIGHT`/`SYSTEM`），系�
 （edge-to-edge），冷启动以深色为基线避免白闪。设置与 `apiKey` 存在 app 私有 `datastore/` 目录，
 并已被备份规则排除，不参与云备份与设备迁移（FR-21）。
 
+## Windows 桌面版（便携 zip）
+
+同一套 Compose UI 也构建为 Windows 桌面应用，以免安装便携 zip 分发（自带 JRE，运行端无需 JDK）：
+
+- 取得 `MiniPi-windows-x64-2.0.0.zip`（仓库构建产物，位于仓库外 `artifacts` 目录，不入 git），
+  解压后双击 `MiniPi\MiniPi.exe` 启动；标题 `MiniPi`，初始窗口 1280×820 dp（最小 960×600 dp）。
+- 数据目录：`%APPDATA%\MiniPi\workspace`（工作区）与 `%APPDATA%\MiniPi\sessions`（会话 JSONL）；
+  设置写入 `HKCU\Software\JavaSoft\Prefs\com\mini\pi\settings`。
+- 关闭窗口即退出，内核会先结束正在运行的 `bash` 子进程；正常关闭后无残留进程。
+- 构建：`.\gradlew.bat :desktop:packagePortableZip --offline --console=plain`（jpackage 用 JDK 21，
+  通过 `MINIPI_JDK_HOME` 指定）。详细说明（SmartScreen、离线构建、限制）见
+  [docs/usage-windows.md](docs/usage-windows.md)。
+
 ## 工具
 
 | 工具 | 行为 |

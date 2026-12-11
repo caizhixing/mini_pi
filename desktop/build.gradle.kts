@@ -16,7 +16,12 @@ dependencies {
     implementation(project(":ui"))
     implementation(compose.desktop.currentOs)
     implementation(compose.material3)
+    // :ui 的 ChatViewModel 通过 viewModelScope（Main.immediate）创建 StateFlow；桌面 JVM 没有
+    // Main dispatcher 的默认实现，需 kotlinx-coroutines-swing 提供（runtimeOnly：仅 ServiceLoader 用）。
+    runtimeOnly("org.jetbrains.kotlinx:kotlinx-coroutines-swing:${libs.versions.coroutines.get()}")
 }
+
+val appVersion = "2.0.0"
 
 compose.desktop {
     application {
@@ -28,7 +33,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.AppImage)
             packageName = "MiniPi"
-            packageVersion = "2.0.0"
+            packageVersion = appVersion
             modules("java.sql", "java.naming", "jdk.crypto.ec")
         }
     }
@@ -46,4 +51,24 @@ val prepareWixToolsetDir = tasks.register("prepareWixToolsetDir") {
 tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask>().configureEach {
     dependsOn(prepareWixToolsetDir)
     wixToolsetDir.set(wixToolset)
+}
+
+// 便携产物落在仓库外的共享 artifacts 目录；worktree 场景下 rootDir 是 <workspace>/.worktrees/<name>，
+// 需要再上一级。允许 MINIPI_ARTIFACTS_DIR 覆盖（CI / 本地自定义输出位置）。
+val artifactsRoot: File = System.getenv("MINIPI_ARTIFACTS_DIR")?.takeIf { it.isNotBlank() }?.let(::File)
+    ?: run {
+        val repoRoot = rootDir
+        val workspaceRoot = repoRoot.parentFile?.takeIf { it.name == ".worktrees" }?.parentFile
+        (workspaceRoot ?: repoRoot.parentFile ?: repoRoot).resolve("artifacts")
+    }
+
+tasks.register<Zip>("packagePortableZip") {
+    group = "distribution"
+    description = "Package the MiniPi app-image into MiniPi-windows-x64-<version>.zip."
+    dependsOn(tasks.named("createDistributable"))
+    from(layout.buildDirectory.dir("compose/binaries/main/app"))
+    destinationDirectory.set(artifactsRoot)
+    archiveFileName.set("MiniPi-windows-x64-$appVersion.zip")
+    isPreserveFileTimestamps = false
+    isReproducibleFileOrder = true
 }
