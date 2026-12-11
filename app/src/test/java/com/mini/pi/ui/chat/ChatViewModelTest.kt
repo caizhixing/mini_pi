@@ -8,8 +8,8 @@ import com.mini.pi.core.ConfirmationRequest
 import com.mini.pi.core.ErrorCategory
 import com.mini.pi.core.SessionSummary
 import com.mini.pi.core.ToolResult
-import com.mini.pi.domain.AppSettings
-import com.mini.pi.domain.ChatEngine
+import com.mini.pi.shared.domain.AppSettings
+import com.mini.pi.shared.domain.ChatEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow

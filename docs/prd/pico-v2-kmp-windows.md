@@ -3,6 +3,7 @@
 > 状态：**已确认**（2026-12-11 用户批准），执行中。
 > 版本：v2.0 · 基线 main `7aad6a0`（v1 已交付，见 `docs/prd/pico-android.md`）
 > **修订 v2.1（2026-12-11）**：依据 v1 代码盘点补充冻结签名（§2.2.1）、`:ui` 平台 source set 边界、测试迁移基线（NFR-3/G2/G3）、隐私与系统栏新增需求（FR-20/21）、决策 D-v2-10~19。评审以 v2.1 为准。
+> **修订 v2.2（2026-12-11）**：解决 v2.1 内部冲突——FR-14 要求会话列表「当前高亮」，但 §2.2.1 `ChatUiState` 冻结为 v1 字段（无当前会话标识）。以**加性**方式在 `ChatUiState` 末尾新增 `currentSessionId: String? = null`（带默认值，v1 调用点与测试无需改动；不改变既有字段语义），见决策 D-v2-20。评审以 v2.2 为准。
 > 需求来源（用户原话）："增加第二版本需求 支持kmp 需要能支持生成运行在windows上的产物 还有整体风格使用 ui-ux-pro-max 重新设计一下 这个任务整体使用 E:\work\.agents\skills\multi-agent-pr-flow 来完成"
 > 已确认的用户选择：三角色模型均 `ss/deepseek-flash[1m]`（同家族违例，见 D-v2-8）；采用完整 Compose Multiplatform 形态；Windows 产物为便携版 app-image；UI 深色默认 + 支持亮色。
 
@@ -143,7 +144,7 @@ object MiniPiShapes  { /* sm=6, md=10, lg=14, xl=20 (dp), full=50% */ }
 
 package com.mini.pi.ui.chat
 
-data class ChatUiState(   // 字段与 v1 完全一致，仅换包
+data class ChatUiState(   // v1 字段 + v2.2 加性字段 currentSessionId
     val initialized: Boolean = false,
     val isConfigured: Boolean = false,
     val messages: List<ChatMessage> = emptyList(),
@@ -159,6 +160,7 @@ data class ChatUiState(   // 字段与 v1 完全一致，仅换包
     val contextTokens: Int = 0,
     val totalCostUsd: Double = 0.0,
     val turnCount: Int = 0,
+    val currentSessionId: String? = null,   // v2.2 增量：会话列表选中高亮（FR-14）
 ) {
     val currentConfirmation: ConfirmationRequest?
     val canSend: Boolean
@@ -368,6 +370,7 @@ fun main()   // 入口模块内部实现自由；对外仅交付 exe 行为
 | D-v2-17 | 保持 v1 行为：新建/切换会话静默 abort 进行中本轮、无二次确认；`steer`/`compact` 无 UI 入口（不新增入口）；v1 从不 `engine.close()`（桌面新增关窗 close） | 行为不回退；新入口属新增能力，非目标。 |
 | D-v2-18 | `PreferencesSettingsStore` 保留在 `:shared`（JVM），Android 仅打包不调用；接受 `java.util.prefs` 类验证风险 | 两端同 API；风险已记录。 |
 | D-v2-19 | settings 页"保存后立即生效"文案改为"保存后下一轮对话生效"（行为仍为 v1：下一轮重建 agent 生效） | 修文案不修行为。 |
+| D-v2-20 | `ChatUiState` 加性新增 `currentSessionId: String? = null`（v2.2） | FR-14 要求会话列表当前高亮，而 v2.1 冻结字段来自 v1、无当前会话标识；带默认值的加性字段不破坏 v1 构造/解构/测试，且两平台共用同一状态语义。被否：从 `ChatViewModel` 另开 `currentSessionId` 属性（同样改冻结公共 API 且状态分裂）、在 UI 侧推断（不可靠）。 |
 
 ## 10. 与 v1 行为等价的验收清单（Android）
 

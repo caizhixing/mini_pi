@@ -1,8 +1,5 @@
-package com.mini.pi.domain.impl
+package com.mini.pi.shared.domain.impl
 
-import androidx.datastore.core.DataStore
-import androidx.datastore.preferences.core.Preferences
-import androidx.datastore.preferences.core.emptyPreferences
 import com.mini.pi.core.ChatMessage
 import com.mini.pi.core.Clock
 import com.mini.pi.core.ConfirmationRequest
@@ -18,8 +15,8 @@ import com.mini.pi.core.ToolResult
 import com.mini.pi.core.ToolSpec
 import com.mini.pi.core.prompt.PicoPromptBuilder
 import com.mini.pi.core.platform.JvmWorkspace
-import com.mini.pi.domain.AppSettings
-import com.mini.pi.domain.SettingsStore
+import com.mini.pi.shared.domain.AppSettings
+import com.mini.pi.shared.domain.SettingsStore
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -97,17 +94,6 @@ internal class RecordingTool(private val toolName: String) : com.mini.pi.core.to
     override suspend fun execute(call: ToolCall): ToolResult {
         executions += 1
         return ToolResult(call.id, call.name, "ok")
-    }
-}
-
-internal class FakePreferencesDataStore : DataStore<Preferences> {
-    private val current = MutableStateFlow<Preferences>(emptyPreferences())
-    override val data: Flow<Preferences> = current
-
-    override suspend fun updateData(transform: suspend (Preferences) -> Preferences): Preferences {
-        val updated = transform(current.value.toMutablePreferences())
-        current.value = updated
-        return updated
     }
 }
 
