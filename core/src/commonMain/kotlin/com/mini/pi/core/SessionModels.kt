@@ -117,7 +117,7 @@ object SessionProjection {
         }
 
         val keptStart = lastCompaction.firstKeptEntryId?.let { id -> entries.indexOfFirst { it.id == id } }
-            ?.takeIf { it >= 0 } ?: entries.size
+            ?.takeIf { it >= 0 } ?: 0
         val kept = entries.drop(keptStart).filterIsInstance<MessageEntry>().map { it.message }
         val summaryMessage = ChatMessage.user(
             "以下是更早对话的结构化摘要，请据此继续工作：\n\n${lastCompaction.summary}",
