@@ -70,3 +70,16 @@
 
 - Compose UI 只依赖 `ChatEngine`（domain 层），core 的 Agent/事件/会话细节不泄漏到 UI。
 - 被否：ViewModel 直接用 Agent（UI 与 core 耦合，PRD §10 分层要求 Repository/UseCase 唯一入口）。
+
+## D12 写操作确认的实现位置（与 D6 的偏差记录）
+
+- 背景：D6 设想用 `beforeToolCall` 钩子发确认，但 core `Agent` 内部固定构造 `AgentLoopHooks()`，
+  未暴露 app 可注入的钩子；core 接口冻结，本轮不允许改。
+- 选定：app 层 `ConfirmingTool` 装饰器包装 write/edit/bash，工具入口先过 `ConfirmationBroker`
+  （ALLOW/DENY/ALWAYS、只读模式拦截、关闭时拒绝挂起请求），拿到 Allow 才真正执行。
+  bash 只对写命令确认（只读白名单 app 侧镜像），BashTool 自带 gate 恒 ALLOW 避免二次确认；
+  `ConfirmationBroker.gateFor` 仍保留以适配 BashTool 签名与后续 core 接入。
+- 偏差影响：确认请求的 `toolName` 由装饰器提供，命令摘要沿用 app 的 `ConfirmationRequest`；
+  后续 core 若暴露 beforeToolCall 注入点，应迁回 core 钩子并删除 `ConfirmingTool`（届时本决策作废）。
+- 被否：修改 core 冻结 API 加钩子（本轮禁止）；在 core BashTool 内改拒绝文案（污染 core 通用语义，
+  且只读模式文案由 app 的 broker 决定）。
