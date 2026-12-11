@@ -173,10 +173,18 @@ class ScenarioTest {
 
             assertEquals(5, provider.requests.size)
             assertEquals(MessageRole.SYSTEM, provider.requests[2].messages.first().role)
-            val compactedFirst = provider.requests[3].messages.first()
-            assertEquals(MessageRole.USER, compactedFirst.role)
-            assertTrue(compactedFirst.content.contains("结构化摘要"))
-            assertTrue(compactedFirst.content.contains("END-A"))
+            val compacted = provider.requests[3].messages
+            assertTrue("压缩后请求不能只剩摘要", compacted.size > 1)
+            assertEquals(MessageRole.USER, compacted[0].role)
+            assertTrue(compacted[0].content.contains("结构化摘要"))
+            assertTrue(compacted[0].content.contains("END-A"))
+            assertEquals(MessageRole.ASSISTANT, compacted[1].role)
+            assertTrue(
+                compacted[1].toolCalls.any { it.name == "read" && it.argumentsJson.contains("b.kt") },
+            )
+            assertEquals(MessageRole.TOOL, compacted[2].role)
+            assertEquals("read", compacted[2].toolName)
+            assertTrue("锚点之后的近期原文必须保留", compacted[2].content.contains("END-B"))
             assertEquals(1, events.count { it is AgentEvent.Compaction })
             val state = agent.state.value
             assertEquals(4, state.turnCount)
