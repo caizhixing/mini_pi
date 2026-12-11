@@ -83,7 +83,7 @@ baseUrl 指向任意 OpenAI 兼容 `/chat/completions` 端点），即可在聊�
 同一套 Compose UI 也构建为 Windows 桌面应用，以免安装便携 zip 分发（自带 JRE，运行端无需 JDK）：
 
 - 取得 `MiniPi-windows-x64-2.0.0.zip`（仓库构建产物，位于仓库外 `artifacts` 目录，不入 git），
-  解压后双击 `MiniPi\MiniPi.exe` 启动；标题 `MiniPi`，初始窗口 1280×820（最小 960×600）。
+  解压后双击 `MiniPi\MiniPi.exe` 启动；标题 `MiniPi`，初始窗口 1280×820 dp（最小 960×600 dp）。
 - 数据目录：`%APPDATA%\MiniPi\workspace`（工作区）与 `%APPDATA%\MiniPi\sessions`（会话 JSONL）；
   设置写入 `HKCU\Software\JavaSoft\Prefs\com\mini\pi\settings`。
 - 关闭窗口即退出，内核会先结束正在运行的 `bash` 子进程；正常关闭后无残留进程。

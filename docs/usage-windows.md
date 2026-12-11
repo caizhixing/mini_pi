@@ -7,7 +7,7 @@
 
 1. 取得便携包 `MiniPi-windows-x64-2.0.0.zip`（仓库构建产物，放在仓库外的共享 `artifacts` 目录，不入 git）。
 2. 解压到任意目录（zip 内是一个 `MiniPi` 目录，`MiniPi.exe` 位于其中）。
-3. 双击 `MiniPi\MiniPi.exe` 启动，出现标题为 `MiniPi` 的窗口（初始 1280×820，最小 960×600）。
+3. 双击 `MiniPi\MiniPi.exe` 启动，出现标题为 `MiniPi` 的窗口（初始 1280×820 dp，最小 960×600 dp；150% 缩放下对应物理像素 1920×1230 / 1440×900）。
 
 首次启动会直接进入设置页：填写 **API Key、baseUrl、模型名**（默认 `deepseek-chat`，
 baseUrl 指向任意 OpenAI 兼容 `/chat/completions` 端点）。保存后进入聊天页，可新建/切换会话并发起任务。
@@ -36,10 +36,10 @@ baseUrl 指向任意 OpenAI 兼容 `/chat/completions` 端点）。保存后进�
 
 ## 从源码构建（开发机）
 
-打包使用 JDK 21 的 `jpackage`（运行/编译仍用 JDK 25），通过 `MINIPI_JDK_HOME` 指定 JDK 21：
+打包由 JDK 21 的 `jpackage` 完成：Gradle 构建本身用 JDK 25，desktop 模块工具链编译到 JDK 21，通过 `MINIPI_JDK_HOME` 指定 JDK 21：
 
 ```powershell
-$env:JAVA_HOME = "E:\android_studio\jbr"   # JDK 25：编译/运行（示例路径，按本机调整）
+$env:JAVA_HOME = "E:\android_studio\jbr"   # JDK 25：Gradle 构建（示例路径，按本机调整）
 $env:MINIPI_JDK_HOME = "$env:USERPROFILE\.gradle\jdks\eclipse_adoptium-21-amd64-windows.2"  # JDK 21：jpackage
 $env:GRADLE_OPTS = "-Dorg.gradle.java.installations.auto-download=false"
 
@@ -56,5 +56,5 @@ $env:GRADLE_OPTS = "-Dorg.gradle.java.installations.auto-download=false"
 ## 已知限制
 
 - 只提供 Windows x64 便携版（`AppImage`）：没有 MSI/EXE 安装器、没有代码签名、没有自动更新。
-- 未提供 Linux / macOS 产物，也未做多窗口与窗口尺寸记忆（每次启动 1280×820）。
+- 未提供 Linux / macOS 产物，也未做多窗口与窗口尺寸记忆（每次启动 1280×820 dp）。
 - 桌面端主题跟随设置；`system`（跟随系统）在桌面端按深色处理（与移动端一致的兜底策略）。
