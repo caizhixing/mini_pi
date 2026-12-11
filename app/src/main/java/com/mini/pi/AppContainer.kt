@@ -3,6 +3,8 @@ package com.mini.pi
 import android.content.Context
 import androidx.datastore.preferences.preferencesDataStore
 import com.mini.pi.data.DataStoreSettingsStore
+import com.mini.pi.device.DataStoreDeviceSettingsStore
+import com.mini.pi.device.DeviceSettingsStore
 import com.mini.pi.shared.domain.ChatEngine
 import com.mini.pi.shared.domain.ChatEngineFactory
 import com.mini.pi.shared.domain.EnginePaths
@@ -28,6 +30,8 @@ class AppContainer(context: Context) {
     )
 
     val engine: ChatEngine = ChatEngineFactory.create(paths, settingsStore, scope)
+    val deviceSettingsStore: DeviceSettingsStore =
+        DataStoreDeviceSettingsStore(context.applicationContext.deviceSettingsDataStore)
 
     private companion object {
         const val WORKSPACE_DIR = "workspace"
@@ -36,3 +40,4 @@ class AppContainer(context: Context) {
 }
 
 private val Context.settingsDataStore by preferencesDataStore(name = "settings")
+private val Context.deviceSettingsDataStore by preferencesDataStore(name = "device_settings")

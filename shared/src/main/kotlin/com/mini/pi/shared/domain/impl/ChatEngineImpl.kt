@@ -22,6 +22,7 @@ import com.mini.pi.core.tool.AgentTool
 import com.mini.pi.shared.domain.AppSettings
 import com.mini.pi.shared.domain.ChatEngine
 import com.mini.pi.shared.domain.SettingsStore
+import com.mini.pi.shared.domain.ToolGateProvider
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -46,6 +47,7 @@ internal class ChatEngineImpl(
     private val clock: Clock,
     parentScope: CoroutineScope,
     private val osName: String = System.getProperty("os.name") ?: "Android",
+    private val toolFactory: ((ToolGateProvider) -> List<AgentTool>)? = null,
 ) : ChatEngine {
     private val engineScope = CoroutineScope(parentScope.coroutineContext + SupervisorJob(parentScope.coroutineContext[Job]))
     private val sessionRepository = SessionRepository(sessionsDir, workspace.rootPath, clock)
@@ -209,7 +211,8 @@ internal class ChatEngineImpl(
         )
     }
 
-    private fun buildTools(): List<AgentTool> = ToolSetFactory.assemble(workspace, shell, broker)
+    private fun buildTools(): List<AgentTool> =
+        toolFactory?.invoke(broker) ?: ToolSetFactory.assemble(workspace, shell, broker)
 
     private suspend fun buildSystemPrompt(settings: AppSettings): String {
         val environment = EnvironmentInfo(
@@ -304,4 +307,3 @@ private fun AppSettings.toAgentConfig(): AgentConfig = AgentConfig(
     maxTurns = maxTurns,
     requestTimeoutMs = requestTimeoutMs,
 )
-

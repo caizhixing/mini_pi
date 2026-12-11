@@ -18,6 +18,7 @@ import com.mini.pi.core.platform.JvmWorkspace
 import com.mini.pi.shared.domain.AppSettings
 import com.mini.pi.shared.domain.SettingsStore
 import java.io.File
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
@@ -51,10 +52,12 @@ internal class FakeSettingsStore(initial: AppSettings) : SettingsStore {
 
 internal class FakeLlmProvider : LlmProvider {
     val requests: MutableList<LlmRequest> = mutableListOf()
+    val requested = CompletableDeferred<LlmRequest>()
     override val name: String = "fake"
 
     override fun complete(request: LlmRequest): Flow<ProviderEvent> = flow {
         requests += request
+        requested.complete(request)
         emit(ProviderEvent.Failed(ErrorCategory.MODEL, "fake provider 未实现"))
     }
 }
@@ -101,6 +104,7 @@ internal class EngineFixture(
     root: File,
     val settingsStore: FakeSettingsStore,
     parentScope: CoroutineScope,
+    toolFactory: ((com.mini.pi.shared.domain.ToolGateProvider) -> List<com.mini.pi.core.tool.AgentTool>)? = null,
 ) {
     val workspaceDir: File = File(root, "workspace").apply { mkdirs() }
     val sessionsDir: File = File(root, "sessions").apply { mkdirs() }
@@ -118,14 +122,20 @@ internal class EngineFixture(
         sessionsDir = sessionsDir,
         clock = clock,
         parentScope = parentScope,
+        toolFactory = toolFactory,
     )
 }
 
-internal fun TestScope.newFixture(root: File, settings: AppSettings = AppSettings()): EngineFixture =
+internal fun TestScope.newFixture(
+    root: File,
+    settings: AppSettings = AppSettings(),
+    toolFactory: ((com.mini.pi.shared.domain.ToolGateProvider) -> List<com.mini.pi.core.tool.AgentTool>)? = null,
+): EngineFixture =
     EngineFixture(
         root = root,
         settingsStore = FakeSettingsStore(settings),
         parentScope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler)),
+        toolFactory = toolFactory,
     )
 
 internal fun TestScope.collectRequests(broker: ConfirmationBroker): MutableList<ConfirmationRequest> {

@@ -2,16 +2,27 @@ package com.mini.pi.shared.domain.impl
 
 import com.mini.pi.core.AgentEvent
 import com.mini.pi.core.ChatMessage
+import com.mini.pi.core.ConfirmationRequest
 import com.mini.pi.core.ErrorCategory
 import com.mini.pi.core.MessageEntry
 import com.mini.pi.core.MessageRole
+import com.mini.pi.core.ToolCall
+import com.mini.pi.core.ToolResult
+import com.mini.pi.core.ToolSpec
 import com.mini.pi.core.session.JsonlSessionStore
+import com.mini.pi.core.tool.AgentTool
 import com.mini.pi.shared.domain.AppSettings
+import com.mini.pi.shared.domain.ToolGateProvider
 import java.io.File
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -82,14 +93,18 @@ class ChatEngineImplTest {
         fixture.engine.initialize()
         advanceUntilIdle()
         val events = mutableListOf<AgentEvent>()
+        val failures = CompletableDeferred<AgentEvent.Failure>()
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
-            fixture.engine.events.collect { events += it }
+            fixture.engine.events.collect { event ->
+                events += event
+                if (event is AgentEvent.Failure) failures.complete(event)
+            }
         }
 
         fixture.engine.send("你好")
-        val deadline = System.nanoTime() + 10_000_000_000L
-        while (events.none { it is AgentEvent.Failure } && System.nanoTime() < deadline) {
-            advanceUntilIdle()
+        awaitRequests(fixture)
+        withContext(Dispatchers.Default) {
+            withTimeout(5_000) { failures.await() }
         }
         advanceUntilIdle()
 
@@ -156,6 +171,47 @@ class ChatEngineImplTest {
     }
 
     @Test
+    fun defaultToolsUnchanged() = runTest {
+        val fixture = newFixture(temp.newFolder("default-tools"), configuredSettings)
+        fixture.engine.initialize()
+
+        fixture.engine.send("hi")
+        awaitRequests(fixture)
+
+        assertEquals(DEFAULT_TOOL_NAMES, toolNames(fixture))
+    }
+
+    @Test
+    fun customToolFactoryReplacesDefaults() = runTest {
+        val requestedTools = mutableListOf<String>()
+        val fixture = newFixture(
+            root = temp.newFolder("custom-tools"),
+            settings = configuredSettings,
+            toolFactory = { gateProvider ->
+                requestedTools += GATED_TOOL
+                listOf(GatedTool(GATED_TOOL, gateProvider.gateFor(GATED_TOOL)))
+            },
+        )
+        fixture.engine.initialize()
+
+        fixture.engine.send("hi")
+        awaitRequests(fixture)
+
+        assertEquals(listOf(GATED_TOOL), requestedTools)
+        assertEquals(listOf(GATED_TOOL), toolNames(fixture))
+    }
+
+    @Test
+    fun usesInjectedShell() = runTest {
+        val fixture = newFixture(temp.newFolder("injected-shell"), configuredSettings)
+        fixture.engine.initialize()
+
+        fixture.engine.close()
+
+        assertEquals(1, fixture.shell.killAllCalls)
+    }
+
+    @Test
     fun closeIsIdempotentAndStopsFurtherStateChanges() = runTest {
         val fixture = newFixture(temp.newFolder("close"), configuredSettings)
         fixture.engine.initialize()
@@ -169,5 +225,34 @@ class ChatEngineImplTest {
         fixture.engine.send("关闭后")
         advanceUntilIdle()
         assertEquals(stateBefore, fixture.engine.state.value)
+    }
+
+    private suspend fun TestScope.awaitRequests(fixture: EngineFixture) {
+        advanceUntilIdle()
+        withContext(Dispatchers.Default) {
+            withTimeout(5_000) { fixture.provider.requested.await() }
+        }
+        advanceUntilIdle()
+    }
+    private fun toolNames(fixture: EngineFixture): List<String> =
+        fixture.provider.requests.last().tools.map { it.name }
+
+    private class GatedTool(private val toolName: String, private val gate: com.mini.pi.core.ConfirmationGate) : AgentTool {
+        override val spec: ToolSpec = ToolSpec(
+            name = toolName,
+            label = toolName,
+            description = "test tool",
+            parametersJson = "{\"type\":\"object\"}",
+        )
+
+        override suspend fun execute(call: ToolCall): ToolResult {
+            val decision = gate.confirm(ConfirmationRequest(call.id, toolName, toolName))
+            return ToolResult(call.id, toolName, decision.name)
+        }
+    }
+
+    private companion object {
+        const val GATED_TOOL = "device_shell"
+        val DEFAULT_TOOL_NAMES = listOf("read", "write", "edit", "bash", "ls")
     }
 }
