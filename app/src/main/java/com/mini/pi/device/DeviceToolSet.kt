@@ -8,22 +8,40 @@ import com.mini.pi.shared.device.Capability
 import com.mini.pi.shared.device.CapabilityState
 import com.mini.pi.shared.device.CapabilityStatus
 import com.mini.pi.shared.device.CapabilityView
+import com.mini.pi.shared.device.DeviceToolName
 import com.mini.pi.shared.device.DeviceToolSetCore
+import com.mini.pi.shared.device.UiRefRegistry
+import com.mini.pi.shared.device.UiTreeSerializer
 import com.mini.pi.shared.domain.ToolGateProvider
 
 /**
- * Android 侧设备 Agent 的工具集（contract §4 V3-10 / D40）。
- * 工具内容来自 :shared 的 [DeviceToolSetCore]；这里只把 Android 侧的三件依赖塞进去，
- * 默认只含 `read`/`write`/`ls`/`device_capabilities`，不含 `bash`/`edit`。
+ * Android 侧设备 Agent 的工具集（contract §4 V3-10 / D40 + V3-07）。
+ * 工具内容来自 :shared 的 [DeviceToolSetCore]；这里只装配 Android 侧依赖，
+ * 默认含 `read`/`write`/`ls`/`device_capabilities`/`ui_observe`/`ui_wait`，不含 `bash`/`edit`。
+ *
+ * ui 工具挂在能力来源上而不是「注册时判断一次」：无障碍授权与 Service 连接都能在运行中变化，
+ * 执行时的 `CapabilityNeed` 才是事实；缺能力时工具仍在名单里，但返回 `NEEDS_PERMISSION`（FR-G G2）。
+ * 两个工具共享同一份 serializer/ref 注册表，读树与序列化在工具内切到后台 dispatcher（NFR-2）。
  */
 object DeviceToolSet {
     fun create(
         workspace: Workspace,
         capabilitySource: CapabilityView,
         gateProvider: ToolGateProvider,
-    ): List<AgentTool> = DeviceToolSetCore.assemble(workspace, DeviceShell, gateProvider, capabilitySource)
+    ): List<AgentTool> {
+        val refs = UiRefRegistry()
+        val serializer = UiTreeSerializer(refs)
+        // 延迟到真正读树时才解析 Service：缺能力路径不触碰 Android 无障碍类，JVM 单测也能安全装配。
+        val reader = UiTreeReader { AccessibilityTreeReader(PicoAccessibilityService.connectionState).readTree() }
+        val uiTools = listOf(
+            UiObserveTool(reader, capabilitySource, serializer),
+            UiWaitTool(reader, capabilitySource, serializer),
+        )
+        return DeviceToolSetCore.assemble(workspace, DeviceShell, gateProvider, capabilitySource) + uiTools
+    }
 
-    fun names(): List<String> = DeviceToolSetCore.names()
+    fun names(): List<String> =
+        DeviceToolSetCore.names() + listOf(DeviceToolName.UI_OBSERVE.toolName, DeviceToolName.UI_WAIT.toolName)
 
     /**
      * 设备 Agent 没有 shell：v3 只走设备工具（D36/D40）。保留这个 Shell 只为满足 core 的

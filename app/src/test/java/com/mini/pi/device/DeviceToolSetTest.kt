@@ -41,7 +41,7 @@ class DeviceToolSetTest {
         val names = DeviceToolSet.create(workspace, UnprobedCapabilities, RecordingGateProvider())
             .map { it.spec.name }
 
-        assertEquals(listOf("read", "write", "ls", "device_capabilities"), names)
+        assertEquals(listOf("read", "write", "ls", "device_capabilities", "ui_observe", "ui_wait"), names)
         assertEquals(names, DeviceToolSetFactory.names())
         assertFalse(names.contains("bash"))
         assertFalse(names.contains("edit"))
@@ -109,6 +109,17 @@ class DeviceToolSetTest {
         assertTrue(result.isError)
         assertTrue(result.content.contains("NEEDS_PERMISSION"))
         assertTrue(result.content.contains(Capability.WORKSPACE.name))
+    }
+
+    @Test
+    fun uiObserveGatedAtRegistrationPoint() = runTest {
+        val result = DeviceToolSet.create(workspace, UnprobedCapabilities, RecordingGateProvider())
+            .single { it.spec.name == "ui_observe" }
+            .execute(call("ui_observe", "{}"))
+
+        assertTrue(result.isError)
+        assertTrue(result.content.contains("NEEDS_PERMISSION"))
+        assertTrue(result.content.contains(Capability.ACCESSIBILITY_OBSERVE.name))
     }
 
     @Test
