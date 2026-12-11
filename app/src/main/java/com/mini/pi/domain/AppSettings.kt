@@ -14,6 +14,7 @@ data class AppSettings(
     val maxTurns: Int = 50,
     val requestTimeoutMs: Long = 120_000,
     val extraInstructions: String = "",
+    val readOnlyMode: Boolean = false,
 ) {
     val isConfigured: Boolean get() = apiKey.isNotBlank() && baseUrl.isNotBlank() && model.isNotBlank()
 }

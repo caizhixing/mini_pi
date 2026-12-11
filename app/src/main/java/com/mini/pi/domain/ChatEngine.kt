@@ -38,6 +38,9 @@ interface ChatEngine {
 
     suspend fun compact(focus: String?): Boolean
 
+    /** 保存设置；实现负责持久化，并在下一轮请求前生效。 */
+    suspend fun updateSettings(newSettings: AppSettings)
+
     fun resolveConfirmation(requestId: String, decision: ConfirmationDecision)
 
     fun close()
