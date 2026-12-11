@@ -6,13 +6,13 @@ import com.mini.pi.core.ConfirmationRequest
 import com.mini.pi.core.ErrorCategory
 import com.mini.pi.core.LlmProvider
 import com.mini.pi.core.LlmRequest
+import com.mini.pi.core.ToolCall
+import com.mini.pi.core.ToolResult
+import com.mini.pi.core.ToolSpec
 import com.mini.pi.core.NoopCompactor
 import com.mini.pi.core.ProviderEvent
 import com.mini.pi.core.Shell
 import com.mini.pi.core.ShellResult
-import com.mini.pi.core.ToolCall
-import com.mini.pi.core.ToolResult
-import com.mini.pi.core.ToolSpec
 import com.mini.pi.core.prompt.PicoPromptBuilder
 import com.mini.pi.core.platform.JvmWorkspace
 import com.mini.pi.shared.domain.AppSettings
@@ -20,13 +20,16 @@ import com.mini.pi.shared.domain.SettingsStore
 import java.io.File
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -144,6 +147,12 @@ internal fun TestScope.collectRequests(broker: ConfirmationBroker): MutableList<
         broker.requests.collect { requests += it }
     }
     return requests
+}
+
+internal suspend fun awaitRequestsFor(requested: CompletableDeferred<LlmRequest>) {
+    withContext(Dispatchers.Default) {
+        withTimeout(5_000) { requested.await() }
+    }
 }
 
 internal val configuredSettings: AppSettings = AppSettings(
