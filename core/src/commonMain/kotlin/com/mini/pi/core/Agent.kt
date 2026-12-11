@@ -50,6 +50,7 @@ class Agent(
     private var sessionAligned = false
     private val sessionAppender = SessionAppender(session, clock) { error -> reportSessionFailure(error) }
     private var activeJob: Job? = null
+    private val systemMessage: ChatMessage? = resolveSystemMessage()
 
     private val _state = MutableStateFlow(AgentState(sessionId = initialState.sessionId, messages = transcript))
     val state: StateFlow<AgentState> = _state.asStateFlow()
@@ -175,7 +176,19 @@ class Agent(
             steeringInjections += SteeringInjection(messages.size, message)
             injectSteering(message)
         }
-        return mergeSteering(viewport, projection)
+        return ensureSystem(mergeSteering(viewport, projection))
+    }
+
+    private fun resolveSystemMessage(): ChatMessage? {
+        val fromState = initialState.messages.firstOrNull()?.takeIf { it.role == MessageRole.SYSTEM }
+        if (fromState != null) return fromState
+        return initialState.systemPrompt.takeIf { it.isNotBlank() }?.let(ChatMessage::system)
+    }
+
+    private fun ensureSystem(messages: List<ChatMessage>): List<ChatMessage> {
+        val system = systemMessage ?: return messages
+        if (messages.firstOrNull()?.role == MessageRole.SYSTEM) return messages
+        return listOf(system) + messages
     }
 
     private fun requestViewport(messages: List<ChatMessage>): List<ChatMessage> {
@@ -283,6 +296,7 @@ class Agent(
 
     private suspend fun finishCancelled() {
         withContext(NonCancellable) {
+            appendAbortedToolResults()
             transcript = transcript + runMessages
             runMessages = mutableListOf()
             val failure = AgentEvent.Failure(ErrorCategory.USER, "已中断")
@@ -297,6 +311,22 @@ class Agent(
                 lastStopReason = StopReason.ABORTED,
             )
         }
+    }
+
+    private suspend fun appendAbortedToolResults() {
+        for (call in unansweredToolCalls(runMessages)) {
+            val result = ChatMessage.toolResult(call.id, call.name, "Operation aborted：工具调用已取消，未返回结果。", isError = true)
+            handleEvent(AgentEvent.MessageStart(result))
+            handleEvent(AgentEvent.MessageEnd(result))
+        }
+    }
+
+    private fun unansweredToolCalls(messages: List<ChatMessage>): List<ToolCall> {
+        val answered = messages.filter { it.role == MessageRole.TOOL }.mapNotNull { it.toolCallId }.toSet()
+        return messages
+            .filter { it.role == MessageRole.ASSISTANT }
+            .flatMap { it.toolCalls }
+            .filterNot { it.id in answered }
     }
 
     private suspend fun finishFailed(error: PicoException) {

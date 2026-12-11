@@ -4,6 +4,7 @@ import com.mini.pi.core.ChatMessage
 import com.mini.pi.core.ErrorCategory
 import com.mini.pi.core.LlmProvider
 import com.mini.pi.core.LlmRequest
+import com.mini.pi.core.MessageRole
 import com.mini.pi.core.ProviderEvent
 import com.mini.pi.core.StopReason
 import com.mini.pi.core.ToolCall
@@ -41,6 +42,7 @@ class FakeLlmProvider(private val turns: List<FakeTurn>) : LlmProvider {
     private var index: Int = 0
 
     override fun complete(request: LlmRequest): Flow<ProviderEvent> = flow {
+        validateToolPairing(request.messages)
         requests += request
         val turn = turns.getOrNull(index)
         index += 1
@@ -52,6 +54,28 @@ class FakeLlmProvider(private val turns: List<FakeTurn>) : LlmProvider {
             is FakeTurn.Failure -> emit(ProviderEvent.Failed(turn.category, turn.message, turn.stopReason))
             is FakeTurn.Text -> emitText(turn)
             is FakeTurn.Calls -> emitCalls(turn)
+        }
+    }
+
+    private fun validateToolPairing(messages: List<ChatMessage>) {
+        var index = 0
+        while (index < messages.size) {
+            val message = messages[index]
+            if (message.role != MessageRole.ASSISTANT || message.toolCalls.isEmpty()) {
+                index += 1
+                continue
+            }
+            val expected = message.toolCalls.map { it.id }
+            val actual = mutableListOf<String>()
+            var cursor = index + 1
+            while (cursor < messages.size && messages[cursor].role == MessageRole.TOOL) {
+                actual += messages[cursor].toolCallId.orEmpty()
+                cursor += 1
+            }
+            check(expected == actual) {
+                "非法消息序列：assistant.tool_calls=$expected 与后续 tool 结果=$actual 不配对"
+            }
+            index = cursor
         }
     }
 
