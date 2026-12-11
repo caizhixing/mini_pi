@@ -4,8 +4,11 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.mutablePreferencesOf
+import java.io.IOException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -76,15 +79,91 @@ class DeviceSettingsTest {
 
         assertEquals(DeviceSettings(), store.settings.value)
     }
+
+    @Test
+    fun whitespaceKeywordsRoundTrip() = runTest {
+        val dataStore = FakeDevicePreferencesDataStore()
+        val store = DataStoreDeviceSettingsStore(dataStore)
+        store.save(DeviceSettings(dangerousKeywords = setOf(" 转账 ", "支付\n")))
+        val reloaded = DataStoreDeviceSettingsStore(dataStore)
+
+        reloaded.load()
+
+        assertEquals(setOf("转账", "支付"), reloaded.settings.value.dangerousKeywords)
+    }
+
+    @Test
+    fun separatorInKeywordIsRejected() = runTest {
+        val store = DataStoreDeviceSettingsStore(FakeDevicePreferencesDataStore())
+        var rejected = false
+
+        try {
+            store.save(DeviceSettings(dangerousKeywords = setOf("转账\n支付")))
+        } catch (error: IllegalArgumentException) {
+            rejected = true
+        }
+
+        assertTrue("含换行的关键词应被拒绝", rejected)
+    }
+
+    @Test
+    fun allBlankKeywordsBecomeEmptySet() = runTest {
+        val dataStore = FakeDevicePreferencesDataStore()
+        val store = DataStoreDeviceSettingsStore(dataStore)
+        store.save(DeviceSettings(dangerousKeywords = setOf(" ", "\t")))
+        val reloaded = DataStoreDeviceSettingsStore(dataStore)
+
+        reloaded.load()
+
+        assertEquals(emptySet<String>(), reloaded.settings.value.dangerousKeywords)
+    }
+
+    @Test
+    fun loadFailureKeepsCurrentValue() = runTest {
+        val dataStore = FakeDevicePreferencesDataStore()
+        val store = DataStoreDeviceSettingsStore(dataStore)
+        val custom = DeviceSettings(maxTaskSteps = 7)
+        store.save(custom)
+        dataStore.failRead = true
+
+        store.load()
+
+        assertEquals(custom, store.settings.value)
+    }
+
+    @Test
+    fun saveFailureKeepsInMemoryValue() = runTest {
+        val dataStore = FakeDevicePreferencesDataStore()
+        val store = DataStoreDeviceSettingsStore(dataStore)
+        val custom = DeviceSettings(maxTaskSteps = 9, dangerousKeywords = setOf("清空"))
+        dataStore.failWrite = true
+
+        store.save(custom)
+
+        assertEquals(custom, store.settings.value)
+        assertEquals(emptyPreferences(), dataStore.raw.value)
+        dataStore.failWrite = false
+        val reloaded = DataStoreDeviceSettingsStore(dataStore)
+        reloaded.load()
+        assertEquals(DeviceSettings(), reloaded.settings.value)
+    }
 }
 
 private class FakeDevicePreferencesDataStore(
     initial: Preferences = emptyPreferences(),
 ) : DataStore<Preferences> {
     private val current = MutableStateFlow(initial)
-    override val data: Flow<Preferences> = current
+    var failRead: Boolean = false
+    var failWrite: Boolean = false
+    val raw: StateFlow<Preferences> get() = current
+
+    override val data: Flow<Preferences> = flow {
+        if (failRead) throw IOException("read failed")
+        emit(current.value)
+    }
 
     override suspend fun updateData(transform: suspend (Preferences) -> Preferences): Preferences {
+        if (failWrite) throw IOException("write failed")
         val updated = transform(current.value.toMutablePreferences())
         current.value = updated
         return updated

@@ -18,6 +18,7 @@ import com.mini.pi.core.platform.JvmWorkspace
 import com.mini.pi.shared.domain.AppSettings
 import com.mini.pi.shared.domain.SettingsStore
 import java.io.File
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
@@ -51,10 +52,12 @@ internal class FakeSettingsStore(initial: AppSettings) : SettingsStore {
 
 internal class FakeLlmProvider : LlmProvider {
     val requests: MutableList<LlmRequest> = mutableListOf()
+    val requested = CompletableDeferred<LlmRequest>()
     override val name: String = "fake"
 
     override fun complete(request: LlmRequest): Flow<ProviderEvent> = flow {
         requests += request
+        requested.complete(request)
         emit(ProviderEvent.Failed(ErrorCategory.MODEL, "fake provider 未实现"))
     }
 }

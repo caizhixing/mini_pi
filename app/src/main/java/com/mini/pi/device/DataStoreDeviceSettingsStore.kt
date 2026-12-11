@@ -81,7 +81,14 @@ private fun MutablePreferences.write(settings: DeviceSettings) {
 
 /** 未写入时返回默认集；用户清空后的空集要原样保留，因此只在 key 缺失时回落。 */
 private fun decodeSet(raw: String?, defaults: Set<String>): Set<String> =
-    raw?.split(LIST_SEPARATOR)?.filter { it.isNotEmpty() }?.toSet() ?: defaults
+    raw?.split(LIST_SEPARATOR)?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet() ?: defaults
 
+/**
+ * 词项含分隔符时无法无损落盘，显式失败而不是静默丢弃：用户以为保存了关键词、
+ * 下次匹配却少了条目，比保存时报错危险得多。
+ */
 private fun encodeSet(values: Set<String>): String =
-    values.filter { it.isNotEmpty() && !it.contains(LIST_SEPARATOR) }.joinToString(LIST_SEPARATOR)
+    values.map { it.trim() }
+        .filter { it.isNotEmpty() }
+        .onEach { require(!it.contains(LIST_SEPARATOR)) { "关键词不能包含换行" } }
+        .joinToString(LIST_SEPARATOR)
