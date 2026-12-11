@@ -188,19 +188,19 @@ object DeviceIntents {
 
 ### V3-03 待命通知 + QS tile + Boot
 
-- [ ] 通知权限已授予时创建 `pico_idle` 渠道并发 `1001` ongoing 通知；未授予时不发任务启动 —— `NotificationStateTest.idleRequiresPermission`
-- [ ] RemoteInput 的 `PendingIntent` 指向 `AgentService`，携带 `ACTION_SEND_TASK` 与 `EXTRA_TEXT` —— `DeviceIntentsTest.sendTaskIntent`
-- [ ] `TileService` 在待命时点击打开 App，执行中点击发 `ACTION_STOP_TASK` —— `TileStateTest.clickByState`
-- [ ] `BOOT_COMPLETED` 只重发待命通知，不调用 `startForeground` —— `BootReceiverTest.noFgsOnBoot`
-- [ ] 通知权限拒绝时 `TaskStartGate` 返回 `needs(POST_NOTIFICATIONS)`，不启动服务 —— `TaskStartGateTest.denied`
+- [x] 通知权限已授予时创建 `pico_idle` 渠道并发 `1001` ongoing 通知；未授予时不发任务启动 —— `NotificationStateTest.idleRequiresPermission`
+- [x] RemoteInput 的 `PendingIntent` 指向 `AgentService`，携带 `ACTION_SEND_TASK` 与 `EXTRA_TEXT` —— `DeviceIntentsTest.sendTaskIntent`
+- [x] `TileService` 在待命时点击打开 App，执行中点击发 `ACTION_STOP_TASK` —— `TileStateTest.clickByState`
+- [x] `BOOT_COMPLETED` 只重发待命通知，不调用 `startForeground` —— `BootReceiverTest.noFgsOnBoot`
+- [x] 通知权限拒绝时 `TaskStartGate` 返回 `needs(POST_NOTIFICATIONS)`，不启动服务 —— `TaskStartGateTest.denied`
 
 ### V3-07 树序列化 + `ui_observe`/`ui_wait`
 
-- [ ] 序列化输出 `app`/`screen`/`nodes`/`truncated`；节点上限 120；文本上限 80 字 —— `UiTreeSerializerTest.limits`
-- [ ] 每个节点有稳定 `ref`；`ui_act` 使用后旧 ref 失效并返回新树 —— `UiRefRegistryTest.staleRef`
-- [ ] 密码字段 `isPassword=true` 时 `text` 输出 `••••`，不输出原文 —— `UiTreeSerializerTest.masksPassword`
-- [ ] 无 `rootInActiveWindow` 时返回 `NO_ACCESSIBLE_NODES`，不崩溃 —— `UiObserveToolTest.noRoot`
-- [ ] `ui_wait` 超时返回 `TIMEOUT`，不无限挂起 —— `UiWaitToolTest.timeout`
+- [x] 序列化输出 `app`/`screen`/`nodes`/`truncated`；节点上限 120；文本上限 80 字 —— `UiTreeSerializerTest.limits`
+- [x] 每个节点有稳定 `ref`；`ui_act` 使用后旧 ref 失效并返回新树 —— `UiRefRegistryTest.staleRef`
+- [x] 密码字段 `isPassword=true` 时 `text` 输出 `••••`，不输出原文 —— `UiTreeSerializerTest.masksPassword`
+- [x] 无 `rootInActiveWindow` 时返回 `NO_ACCESSIBLE_NODES`，不崩溃 —— `UiObserveToolTest.noRoot`
+- [x] `ui_wait` 超时返回 `TIMEOUT`，不无限挂起 —— `UiWaitToolTest.timeout`
 
 ### V3-04 AgentService + FGS + 任务生命周期
 
