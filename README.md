@@ -4,6 +4,19 @@
 Agent 循环、流式模型调用、工具执行、会话 JSONL 持久化、提示词组装与上下文压缩；
 前端只做 UI 与领域编排，不直接触碰网络/文件。
 
+> **📌 想了解本项目的工程流程，请先读「已关闭的 Issue」和「已合并的 PR」。**
+>
+> 本仓库不是一次性提交的代码堆，而是按
+> **Issue（需求/范围/冻结接口）→ 独立 worktree 分支实现 → PR → 另一角色独立评审（必要时多轮 CHANGES_REQUESTED 后返工）→ main 只接受 PR 合并** 的流程推进的。
+> 每个 closed issue 记录了需求拆解、验收点、范围裁剪与后续项；每个 merged PR 记录了改动清单、
+> 评审结论（阻塞项、修复过程、复判证据）、实际使用的验证命令与测试/覆盖率数据。想快速看懂「一个需求如何被拆解、
+> 实现、被挑错、修到通过」，建议按顺序读：
+>
+> - [已关闭的 Issue](https://github.com/caizhixing/mini_pi/issues?q=is%3Aissue+is%3Aclosed) —— 需求与验收标准如何写；
+> - [已合并的 PR](https://github.com/caizhixing/mini_pi/pulls?q=is%3Apr+is%3Amerged) —— 实现、评审轮次与门禁证据
+>   （推荐先看 [#12](https://github.com/caizhixing/mini_pi/pull/12)、[#15](https://github.com/caizhixing/mini_pi/pull/15)、[#17](https://github.com/caizhixing/mini_pi/pull/17) 的 review 线程）；
+> - [DECISIONS.md](DECISIONS.md) —— PRD 之外的业务决策、偏差记录与被否方案。
+
 ## 架构
 
 依赖方向：`app → core`，`:core` 不依赖 Android，可单独在 JVM 上运行与测试。
