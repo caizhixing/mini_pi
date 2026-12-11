@@ -4,6 +4,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.mutablePreferencesOf
+import androidx.datastore.preferences.core.stringPreferencesKey
 import java.io.IOException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,9 +26,17 @@ class DeviceSettingsTest {
         assertEquals(60_000L, settings.confirmationTimeoutMs)
         assertTrue(settings.idleNotificationEnabled)
         assertFalse(settings.overlayPanicEnabled)
-        assertTrue(settings.dangerousKeywords.isNotEmpty())
-        assertTrue(settings.dangerousKeywords.containsAll(setOf("发送", "支付", "删除")))
-        assertTrue(settings.highRiskPackages.isNotEmpty())
+        assertEquals(
+            setOf(
+                "发送", "支付", "购买", "转账", "下单", "删除", "卸载",
+                "清空", "退出", "注销", "拉黑", "举报", "格式化",
+            ),
+            settings.dangerousKeywords,
+        )
+        assertEquals(
+            setOf("com.tencent.mm", "com.eg.android.AlipayGphone"),
+            settings.highRiskPackages,
+        )
     }
 
     @Test
@@ -104,6 +113,19 @@ class DeviceSettingsTest {
         }
 
         assertTrue("含换行的关键词应被拒绝", rejected)
+        assertEquals(DeviceSettings(), store.settings.value)
+    }
+
+    @Test
+    fun loadRejectsSeparatorInStoredValue() = runTest {
+        val dataStore = FakeDevicePreferencesDataStore(
+            mutablePreferencesOf(stringPreferencesKey("dangerous_keywords") to "转账\n支付"),
+        )
+        val store = DataStoreDeviceSettingsStore(dataStore)
+
+        store.load()
+
+        assertEquals(DeviceSettings().dangerousKeywords, store.settings.value.dangerousKeywords)
     }
 
     @Test

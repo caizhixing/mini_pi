@@ -17,7 +17,7 @@ import kotlinx.coroutines.CoroutineScope
 object ChatEngineFactory {
     /**
      * 新增参数全部有默认值：不传时与 v2 完全一致（JvmWorkspace/JvmShell/PicoPromptBuilder/默认工具集），
-     * 桌面 coding 宿主因此不用改调用点；Android 端在 V3-10 才注入设备实现（D40）。
+     * 桌面 coding 宿主因此不用改调用点；Android 端由 V3-03/V3-04 注入设备实现，V3-10 只做端到端接线（D40）。
      */
     fun create(
         paths: EnginePaths,

@@ -93,9 +93,37 @@ class ChatEngineFactoryTest {
             parentScope = backgroundScope,
         )
 
+        File(paths.workspaceDir, "AGENTS.md").writeText("paths-marker")
         engine.initialize()
-        val expectedCwd = JvmWorkspace(paths.workspaceDir).rootPath
-        assertTrue(systemPromptOf(engine).contains(expectedCwd))
+        assertTrue(systemPromptOf(engine).contains("paths-marker"))
+        engine.close()
+    }
+
+    @Test
+    fun defaultPromptUsesInjectedWorkspace() = runTest {
+        val dataDir = temp.newFolder()
+        val paths = EnginePaths(
+            dataDir = dataDir,
+            workspaceDir = File(dataDir, "workspace"),
+            sessionsDir = File(dataDir, "sessions"),
+            osName = "TestOS",
+        )
+        paths.workspaceDir.mkdirs()
+        File(paths.workspaceDir, "AGENTS.md").writeText("paths-marker")
+        val injected = JvmWorkspace(temp.newFolder("injected"))
+        File(injected.rootPath, "AGENTS.md").writeText("injected-marker")
+
+        val engine = ChatEngineFactory.create(
+            paths = paths,
+            settingsStore = FakeSettingsStore(configuredSettings),
+            parentScope = backgroundScope,
+            workspace = injected,
+        )
+
+        engine.initialize()
+        val prompt = systemPromptOf(engine)
+        assertTrue(prompt.contains("injected-marker"))
+        assertFalse(prompt.contains("paths-marker"))
         engine.close()
     }
 
