@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">MiniPi</string>
+    <string name="pico_accessibility_description">读取当前屏幕界面结构，让 MiniPi 能观察并操作设备上的应用。MiniPi 不会读取输入内容之外的隐私数据，也不会截屏。</string>
 </resources>
