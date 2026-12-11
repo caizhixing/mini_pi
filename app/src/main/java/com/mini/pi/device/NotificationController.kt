@@ -50,16 +50,14 @@ data class RemoteInputSpec(
     val action: String,
     val targetClassName: String,
     val resultKey: String,
-    val extras: Map<String, String>,
     val flags: Int,
 )
 
 object SendTaskIntent {
-    fun compose(text: String, flags: Int): RemoteInputSpec = RemoteInputSpec(
+    fun compose(flags: Int): RemoteInputSpec = RemoteInputSpec(
         action = DeviceIntents.ACTION_SEND_TASK,
         targetClassName = DeviceIntents.AGENT_SERVICE_CLASS_NAME,
         resultKey = DeviceIntents.EXTRA_TEXT,
-        extras = mapOf(DeviceIntents.EXTRA_TEXT to text),
         flags = flags,
     )
 }
@@ -86,7 +84,7 @@ data class NotificationPlan(
                 ongoing = true,
                 onlyAlertOnce = true,
                 level = NotificationLevel.LOW,
-                remoteInput = SendTaskIntent.compose(text = "", flags = pendingIntentFlags),
+                remoteInput = SendTaskIntent.compose(flags = pendingIntentFlags),
                 remoteInputHint = hint,
             )
         }
@@ -101,8 +99,9 @@ class NotificationController(context: Context) {
      * 调用方据此不得把待命态当作任务可启动信号（DECISIONS D37）。
      */
     fun showIdle(): NotificationPlan? {
+        val hasPermission = hasNotificationPermission(appContext)
         val plan = NotificationPlan.idle(
-            hasPermission = hasNotificationPermission(appContext),
+            hasPermission = hasPermission,
             hint = appContext.getString(R.string.pico_notification_input_hint),
             pendingIntentFlags = PENDING_INTENT_FLAGS,
         ) ?: return null
@@ -119,19 +118,18 @@ class NotificationController(context: Context) {
             ?: return
         NotificationChannels.all.forEach { spec ->
             if (manager.getNotificationChannel(spec.id) == null) {
-                manager.createNotificationChannel(buildChannel(spec))
+                manager.createNotificationChannel(
+                    NotificationChannel(spec.id, channelName(spec.id), spec.level.importance()).apply {
+                        if (spec.level == NotificationLevel.LOW) {
+                            setShowBadge(false)
+                            setSound(null, null)
+                            enableVibration(false)
+                        }
+                    },
+                )
             }
         }
     }
-
-    private fun buildChannel(spec: NotificationChannelSpec): NotificationChannel =
-        NotificationChannel(spec.id, channelName(spec.id), spec.level.importance()).apply {
-            if (spec.level == NotificationLevel.LOW) {
-                setShowBadge(false)
-                setSound(null, null)
-                enableVibration(false)
-            }
-        }
 
     private fun buildIdle(plan: NotificationPlan): Notification {
         val remoteInput = RemoteInput.Builder(plan.remoteInput.resultKey)

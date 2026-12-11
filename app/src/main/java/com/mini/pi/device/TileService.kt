@@ -30,26 +30,16 @@ object TileState {
 }
 
 /**
- * 执行态来源；V3-04 的 AgentService 用 [MutableTaskRunningState] 写入任务开始/结束，
- * V3-03 默认待命，不实例化任何 Service。
+ * V3-04 交接点：AgentService 在任务开始/结束时调用 [setRunning]；tile 与 Service 同进程，
+ * 进程重建时从待命起步，读写同一对象避免状态分叉。
  */
-interface TaskRunningState {
-    val running: StateFlow<Boolean>
-}
-
-class MutableTaskRunningState : TaskRunningState {
-    private val state = MutableStateFlow(false)
-    override val running: StateFlow<Boolean> = state.asStateFlow()
-
-    fun setRunning(running: Boolean) {
-        state.value = running
-    }
-}
-
-/** tile 与 AgentService 同进程，进程重建时系统从待命起步；V3-04 可整体替换为任务状态实现。 */
 object TileRuntime {
-    @Volatile
-    var runningState: TaskRunningState = MutableTaskRunningState()
+    private val mutableRunning = MutableStateFlow(false)
+    val running: StateFlow<Boolean> = mutableRunning.asStateFlow()
+
+    fun setRunning(value: Boolean) {
+        mutableRunning.value = value
+    }
 }
 
 class PicoTileService : TileService() {
@@ -60,7 +50,7 @@ class PicoTileService : TileService() {
 
     override fun onClick() {
         super.onClick()
-        when (val action = TileState.clickByState(TileRuntime.runningState.running.value)) {
+        when (val action = TileState.clickByState(TileRuntime.running.value)) {
             TileAction.OpenApp -> openApp()
             is TileAction.StopTask -> stopTask(action)
         }
@@ -69,7 +59,7 @@ class PicoTileService : TileService() {
 
     private fun renderTile() {
         val tile = qsTile ?: return
-        val running = TileRuntime.runningState.running.value
+        val running = TileRuntime.running.value
         tile.state = if (running) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
         tile.label = getString(if (running) R.string.pico_tile_running else R.string.pico_tile_idle)
         tile.updateTile()

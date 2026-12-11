@@ -24,12 +24,11 @@ class DeviceIntentsTest {
     @Test
     fun sendTaskIntent() {
         val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        val spec = SendTaskIntent.compose(text = "给妈妈买花", flags = flags)
+        val spec = SendTaskIntent.compose(flags = flags)
 
         assertEquals(DeviceIntents.ACTION_SEND_TASK, spec.action)
         assertEquals("com.mini.pi.device.AgentService", spec.targetClassName)
         assertEquals(DeviceIntents.EXTRA_TEXT, spec.resultKey)
-        assertEquals(mapOf(DeviceIntents.EXTRA_TEXT to "给妈妈买花"), spec.extras)
         assertEquals(flags, spec.flags)
     }
 

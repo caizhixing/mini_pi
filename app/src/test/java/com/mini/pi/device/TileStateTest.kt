@@ -24,11 +24,21 @@ class TileStateTest {
         val source = File(TILE_SOURCE).readText()
         assertTrue(
             "tile 点击必须按运行态分派",
-            source.contains("TileState.clickByState(TileRuntime.runningState.running.value)"),
+            source.contains("TileState.clickByState(TileRuntime.running.value)"),
         )
         assertTrue(source.contains("TileAction.OpenApp -> openApp()"))
         assertTrue(source.contains("is TileAction.StopTask -> stopTask(action)"))
         assertFalse("D42：tile 常驻但不自动添加", source.contains("requestListeningState"))
+    }
+
+    @Test
+    fun setRunningDrivesClickState() {
+        TileRuntime.setRunning(true)
+        assertTrue(TileRuntime.running.value)
+        val action = TileState.clickByState(TileRuntime.running.value)
+        assertTrue(action is TileAction.StopTask)
+        TileRuntime.setRunning(false)
+        assertFalse(TileRuntime.running.value)
     }
 
     @Test
