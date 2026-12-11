@@ -220,3 +220,14 @@
 - 选定：按 PRD 用 `kotlin("jvm")`，验收时以 `:shared:compileKotlin` 替代；`:shared:test`、`:ui:jvmTest`
   空源集 NO-SOURCE 通过。
 - 被否：为凑任务名把 `:shared` 改成 KMP jvm target（增加 expect/actual 复杂度且与 PRD 决策冲突）。
+
+## D24 `ChatUiState` 加性新增 `currentSessionId`（PRD D-v2-20）
+
+- 日期：2026-12-11
+- 背景：PRD v2.1 FR-14 要求会话列表「当前高亮」，但 §2.2.1 把 `ChatUiState` 冻结为 v1 字段（v1 没有
+  当前会话标识），#24 实现时无法在不改契约的前提下高亮；这是 PRD v2.1 的内部冲突。
+- 选定：PRD 升 v2.2，在 `ChatUiState` **末尾**加 `val currentSessionId: String? = null`。带默认值属加性
+  扩展：v1 构造点、copy、测试与 `chatItems()` 语义均不受影响；`ChatViewModel` 从 engine 状态映射当前
+  会话；两端共用同一状态语义。UI 选中态由该字段驱动。
+- 被否：从 `ChatViewModel` 另开 `currentSessionId: StateFlow`（同样动冻结公共 API，且状态双源）；
+  UI 侧用 `sessions` 顺序/最近时间推断（会错标）；不加高亮（违反 FR-14）。
