@@ -146,7 +146,7 @@ internal class CapabilityCheckedTool(
 }
 
 /**
- * 确认装饰器：先确认再执行；broker 的 DENY/超时 → `retryable=false` 的失败结果。
+ * 确认装饰器：先确认再执行；broker 的 DENY → `retryable=false` 的失败结果。
  * 不拦 ALWAYS：broker 已把 ALWAYS 记成许可，这里再拦会破坏「同一动作不再重复确认」。
  */
 internal class ConfirmedTool(
@@ -166,7 +166,7 @@ internal class ConfirmedTool(
                 call,
                 DeviceToolFailure(
                     DeviceToolErrorCode.UNSUPPORTED,
-                    "动作未执行：用户未确认（或确认超时默认拒绝）。请向用户说明，不要自动重试同一动作。",
+                    "动作未执行：用户未确认。请向用户说明，不要自动重试同一动作。",
                 ),
             )
         }

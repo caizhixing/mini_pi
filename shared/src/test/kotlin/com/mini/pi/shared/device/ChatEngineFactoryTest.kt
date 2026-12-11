@@ -136,7 +136,7 @@ internal class ChatEngineFactoryTest {
     }
 
     @Test
-    fun factoryKeepsFiveParameters() {
+    fun factoryKeepsFrozenParameters() {
         val create = ChatEngineFactory::class.java.declaredMethods.single { it.name == "create" }
 
         assertEquals(7, create.parameterCount)
