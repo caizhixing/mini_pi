@@ -1,7 +1,8 @@
 # pico v2 PRD — KMP 共享 UI + Windows 桌面端 + 视觉重设计
 
-> 状态：**待用户确认**（阶段 1 产出）。确认后进入阶段 2 拆 issue。
+> 状态：**已确认**（2026-12-11 用户批准），执行中。
 > 版本：v2.0 · 基线 main `7aad6a0`（v1 已交付，见 `docs/prd/pico-android.md`）
+> **修订 v2.1（2026-12-11）**：依据 v1 代码盘点补充冻结签名（§2.2.1）、`:ui` 平台 source set 边界、测试迁移基线（NFR-3/G2/G3）、隐私与系统栏新增需求（FR-20/21）、决策 D-v2-10~19。评审以 v2.1 为准。
 > 需求来源（用户原话）："增加第二版本需求 支持kmp 需要能支持生成运行在windows上的产物 还有整体风格使用 ui-ux-pro-max 重新设计一下 这个任务整体使用 E:\work\.agents\skills\multi-agent-pr-flow 来完成"
 > 已确认的用户选择：三角色模型均 `ss/deepseek-flash[1m]`（同家族违例，见 D-v2-8）；采用完整 Compose Multiplatform 形态；Windows 产物为便携版 app-image；UI 深色默认 + 支持亮色。
 
@@ -45,7 +46,7 @@
 - `:desktop`（新，Kotlin/JVM 21 + Compose Desktop）：`main()`、窗口、桌面装配（`%APPDATA%` 数据目录、`PreferencesSettingsStore`）、打包配置（jpackage app-image）。
 - `:app`（改造）：`MainActivity` 只保留 `MiniPiApp(engine)` 调用；`DataStoreSettingsStore` 留在 Android（依赖 DataStore/Context），新增 `theme_mode` 键读写；旧 `ui/` 包删除。
 
-### 2.2 冻结接口（实现必须逐字节一致；Reviewer 以此为准）
+### 2.2 冻结接口（签名逐项一致——包名按本文；实现不得增删公共成员；Reviewer 以此为准）
 
 #### `:shared` — `com.mini.pi.shared.domain`
 
@@ -166,9 +167,59 @@ data class ChatUiState(   // 字段与 v1 完全一致，仅换包
 class ChatViewModel(engine: ChatEngine) : ViewModel() { /* 行为同 v1 */ }
 ```
 
+`:ui` 补充冻结（v2.1，基线 v1 `ChatUiState.kt`/`ChatViewModel.kt`）：
+
+```kotlin
+data class ToolExecutionUi(
+    val toolCallId: String, val toolName: String, val argumentsJson: String,
+    val isPending: Boolean = true, val output: String? = null, val isError: Boolean = false,
+)
+
+data class ChatError(val category: ErrorCategory?, val message: String) {
+    val label: String   // 已带 "[category] " 前缀时返回空串；否则返回 "[<category.name.lowercase()>] "；category=null 返回 ""
+}
+
+sealed interface ChatListItem {
+    data class Bubble(val message: ChatMessage) : ChatListItem
+    data class Tool(
+        val toolCallId: String, val toolName: String, val summary: String,
+        val output: String?, val isError: Boolean, val isPending: Boolean,
+    ) : ChatListItem
+}
+
+fun ChatUiState.chatItems(): List<ChatListItem>      // 配对/去重语义按 v1 ChatUiState.kt:71-122
+fun toolArgumentsSummary(argumentsJson: String): String  // 关键字段优先、80 字符截断，按 v1 :131-146
+
+class ChatViewModel(engine: ChatEngine) : ViewModel() {
+    val uiState: StateFlow<ChatUiState>
+    fun onInputChange(text: String)
+    fun send()
+    fun abort()
+    fun newSession()
+    fun openSession(sessionId: String)
+    fun loadSessions()
+    fun resolveConfirmation(decision: ConfirmationDecision)
+    fun saveSettings(settings: AppSettings, onSaved: () -> Unit)
+}
+```
+
+`:shared` 补充冻结（v2.1）：
+
+```kotlin
+object SettingsKeys {
+    const val BASE_URL = "base_url"; const val API_KEY = "api_key"; const val MODEL = "model"
+    const val CONTEXT_WINDOW = "context_window"; const val KEEP_RECENT_TOKENS = "keep_recent_tokens"
+    const val MAX_OUTPUT_TOKENS = "max_output_tokens"; const val AUTO_COMPACT_RATIO = "auto_compact_ratio"
+    const val MAX_TURNS = "max_turns"; const val REQUEST_TIMEOUT_MS = "request_timeout_ms"
+    const val EXTRA_INSTRUCTIONS = "extra_instructions"; const val READ_ONLY_MODE = "read_only_mode"
+    const val THEME_MODE = "theme_mode"
+}
+```
+
 约束：
-- `MiniPiApp` 通过 `LocalViewModelStoreOwner` 取 owner（Android 为 Activity 提供的 owner；桌面为组件内 `remember` 的 fallback owner），不得引入 `androidx.activity` 依赖。
-- `:ui` 不得依赖 `:app`，不得出现 Android-only API（`LocalContext`、`DataStore`、`Intent` 等）。
+- `MiniPiApp` 通过 `LocalViewModelStoreOwner` 取 owner（Android 为 Activity 提供的 owner；桌面为组件内 `remember` 的 fallback owner）。
+- 平台边界：`:ui` 的 `commonMain` 不得出现 `androidx.activity`/`android.*`；允许 `ui/src/androidMain` 依赖 `androidx.activity:activity-compose`，且**只能**经 `expect/actual fun PlatformBackHandler(enabled: Boolean, onBack: () -> Unit)` 使用（jvm actual 为空实现）。时间格式化同样走 `expect/actual fun formatTimestamp(epochMillis: Long): String`（android/jvm actual 均可用 `java.text.SimpleDateFormat`，不引入 kotlinx-datetime）。
+- `:ui` 不得依赖 `:app`；`:shared` 与 `:ui` 的 `commonMain` 不得出现 Android-only API（`LocalContext`、`DataStore`、`Intent` 等）。
 - 所有颜色/字号/间距只能来自 theme tokens；组件内禁止硬编码色值（`Color(0x...)` 仅出现在 `theme/`）。
 
 #### `:desktop` — `com.mini.pi.desktop`
@@ -235,13 +286,15 @@ fun main()   // 入口模块内部实现自由；对外仅交付 exe 行为
 
 - FR-17 新增模块构建任务：`:shared:test`、`:ui:compileKotlinJvm`、`:desktop:compileKotlin`、`:desktop:createDistributable`。
 - FR-18 全仓库先 `--offline`；仅缓存缺失时联网重跑同一任务一次（AGENTS 规则）。
+- FR-20 系统栏适配（Android）：`MainActivity` 按当前主题（DARK/LIGHT/SYSTEM 解析结果）设置 `enableEdgeToEdge` 的 `SystemBarStyle`，状态栏图标明暗与页面背景一致；深色主题下冷启动不得出现白色闪屏（XML 主题改为不依赖亮色的 DayNight/NoActionBar 方案，由实现选择并记录）。
+- FR-21 隐私：Android 备份必须排除 `datastore/`（`api_key` 明文）；`AndroidManifest` 的 `fullBackupContent`/`dataExtractionRules` 指向的规则文件补充 `<exclude domain="file" path="datastore/"/>`（及 `device_root` 等必要域），并加测试或静态检查记录。
 - FR-19 Gradle 配置缓存开启状态下以上任务必须可执行（`org.gradle.configuration-cache=true` 不能因新插件报错；若 CMP 插件不兼容需记录并说明关闭范围）。
 
 ## 4. 非功能需求
 
 - NFR-1 代码规范沿用 `AGENTS.md`：不用 `!!`、不拿 `Any` 作业务类型、只用 coroutine；单文件 ≤400 行、单函数 ≤60 行；注释默认零注释。
 - NFR-2 验证分级（沿用 A/B/C）：新增/修改 Kotlin 代码一律 B 级编译；`:core` 测试保持 147 通过；`:shared` 纯域 100% 行覆盖、状态/数据层 ≥90%（jacoco，脚本可置于仓库外）。
-- NFR-3 测试迁移：v1 的 38 个 app 测试按归属迁入 `:shared`/`:ui`，不得净删除断言；`:app` 保留 DataStore/启动相关测试。
+- NFR-3 测试迁移（v2.1 基线，v1 实测 38 个）：`:shared` **≥27**（ChatEngineImpl 10 + BashConfirmation 7 + ConfirmationBridge 10，含 TestSupport 夹具拆分）、`:ui` **≥8**（ChatViewModelTest 8）、`:app` **≥3**（ChatEngineImplTest 中 2 个 DataStore 测试 + ExampleUnitTest）。不得净删除断言；迁移前后在 PR 列对照表。
 - NFR-4 日志与隐私：新代码不打印 API Key、文件内容、会话正文（沿用 v1 边界）。
 - NFR-5 可访问性：按 `docs/design/ui-spec.md` §7 checklist 交付（深浅对比、焦点、语义标签、减少动效）。
 - NFR-6 性能：桌面冷启动到窗口可见 ≤3s（本机实测记录）；UI 不引入明显卡顿（消息列表 LazyColumn、长工具输出折叠）。
@@ -253,8 +306,8 @@ fun main()   // 入口模块内部实现自由；对外仅交付 exe 行为
 | 编号 | 命令 | 通过条件 |
 |---|---|---|
 | G1 | `.\gradlew.bat :core:jvmTest --offline --console=plain` | 147 tests 全绿 |
-| G2 | `.\gradlew.bat :shared:test --offline --console=plain` | 全绿，纯域行覆盖 100% / 状态层 ≥90%（附 jacoco 报告） |
-| G3 | `.\gradlew.bat :ui:jvmTest --offline --console=plain` | 全绿（含 Compose UI 冒烟 + ChatViewModel/ChatUiState 测试） |
+| G2 | `.\gradlew.bat :shared:test --offline --console=plain` | 全绿且 ≥27 测试，纯域行覆盖 100% / 状态层 ≥90%（附 jacoco 报告） |
+| G3 | `.\gradlew.bat :ui:jvmTest --offline --console=plain` | 全绿且 ≥8 测试（含 Compose UI 冒烟 + ChatViewModel/ChatUiState 测试） |
 | G4 | `.\gradlew.bat :app:testDebugUnitTest :app:assembleDebug --offline --console=plain` | 全绿，APK 产出 |
 | G5 | `$env:MINIPI_JDK_HOME=<JDK21>; .\gradlew.bat :desktop:createDistributable --offline --console=plain` | 产出 `MiniPi.exe`，目录结构完整 |
 | G6 | 启动 `MiniPi.exe`（PowerShell `Start-Process`），3s 内进程存活且主窗口出现（截图证据），`Stop-Process` 后无残留子进程 | 通过；截图存档 |
@@ -269,6 +322,9 @@ fun main()   // 入口模块内部实现自由；对外仅交付 exe 行为
 4. **Android/桌面 Compose 版本冲突（BOM vs CMP）** → 以 Gradle 解析结果为准，必要时 `:app` 改用 `:ui` 传递的 Compose 版本，记录决策。
 5. **UI 重设计被行为回归** → 每个 issue 的验收必须含"行为等价清单"；`:app` 测试 + 手动冒烟双保险。
 6. **多 agent 写冲突** → 每个 issue 声明 write scopes；模块边界即写边界（见 §8）。
+7. **`:ui` 平台 API 边界（v2.1 已解）** → 返回键与时间格式化走 expect/actual（`PlatformBackHandler`/`formatTimestamp`），仅 `ui/src/androidMain` 允许 `androidx.activity`。
+8. **Compose 版本仲裁（v2.1 已解）** → JetBrains lifecycle 2.9.x 在 Android 解析为 androidx.lifecycle 2.9.x；`:app` 现有 2.8.7/2.6.1 声明由 Gradle 取高版本，允许并在 PR 记录解析结果；`:app` 显式 pin 的清理留 #26。
+9. **`java.util.prefs` 在 Android 的类验证** → `PreferencesSettingsStore` 类被打进 APK 但 Android 调用链不引用（Android 用 `DataStoreSettingsStore`）；接受该风险并在 DECISIONS 记录（若 D8/运行时出现告警再隔离到 jvm source set）。
 
 ## 7. 范围外
 
@@ -302,6 +358,16 @@ fun main()   // 入口模块内部实现自由；对外仅交付 exe 行为
 | D-v2-7 | 主题切换写入 `AppSettings.themeMode` 并持久化 | 两平台一致；新增键向后兼容。 |
 | D-v2-8 | 三角色（lead/worker/reviewer）均 `ss/deepseek-flash[1m]` | 客户端仅此一条路由；用户已确认；同家族违例记录 DECISIONS，Reviewer 额外加自检项降低同源偏差。 |
 | D-v2-9 | 桌面快捷键集合固定为 Enter/Shift+Enter/Esc | 非目标不扩展；后续可迭代。 |
+| D-v2-10 | 返回键契约：`:ui` expect/actual `PlatformBackHandler`；Android 路由/返回语义按 v1（设置页返回→聊天；未配置时返回=退出；确认弹窗吞返回） | 保留 v1 行为且不把 androidx.activity 引到 commonMain。 |
+| D-v2-11 | 时间格式化 expect/actual（SimpleDateFormat），不引入 kotlinx-datetime | 两目标均为 JVM 系，避免新增依赖与版本仲裁。 |
+| D-v2-12 | 测试基线 shared 27 / ui 8 / app 3 | v1 38 个实测归属；DataStore 测试物理上不能进纯 JVM 模块。 |
+| D-v2-13 | `ChatEngineImpl` 改 `internal`，新增 internal `osName` 参数（默认 `System.getProperty("os.name")`）；`EnginePaths.osName` 由工厂传入 | 冻结签名要求 internal；避免 impl 硬读系统属性不可测。 |
+| D-v2-14 | `EnginePaths`：`dataDir`=Android filesDir / 桌面 `%APPDATA%\MiniPi`；`sessionsDir`=`dataDir/sessions`；`workspaceDir`=`dataDir/workspace`；工厂只做目录创建与注入 | 与 v1 AppContainer 布局一致（`AppContainer.kt:25-28`）。 |
+| D-v2-15 | `SettingsKeys` 常量对象放 `:shared`，两端实现共用；`theme_mode` 非法值→DARK | 防止键名漂移。 |
+| D-v2-16 | Android 备份排除 `datastore/`（api_key 不参与云备份） | 隐私红线；属对外行为变更，已认证。 |
+| D-v2-17 | 保持 v1 行为：新建/切换会话静默 abort 进行中本轮、无二次确认；`steer`/`compact` 无 UI 入口（不新增入口）；v1 从不 `engine.close()`（桌面新增关窗 close） | 行为不回退；新入口属新增能力，非目标。 |
+| D-v2-18 | `PreferencesSettingsStore` 保留在 `:shared`（JVM），Android 仅打包不调用；接受 `java.util.prefs` 类验证风险 | 两端同 API；风险已记录。 |
+| D-v2-19 | settings 页"保存后立即生效"文案改为"保存后下一轮对话生效"（行为仍为 v1：下一轮重建 agent 生效） | 修文案不修行为。 |
 
 ## 10. 与 v1 行为等价的验收清单（Android）
 
