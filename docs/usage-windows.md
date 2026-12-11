@@ -30,9 +30,10 @@ baseUrl 指向任意 OpenAI 兼容 `/chat/completions` 端点）。保存后进�
 
 ## 关闭行为
 
-关闭窗口即退出应用：内核先结束正在运行的 `bash` 子进程（Windows 上以
-`taskkill /F /T` 结束整棵进程树），再关闭会话与协程，然后退出。正常关闭后不应残留
-`MiniPi.exe` / `javaw.exe` 进程。
+关闭窗口即退出应用：代码路径上内核先结束正在运行的 `bash` 子进程（Windows 上以
+`taskkill /F /T` 结束整棵进程树），再关闭会话与协程，然后退出。G6 已实测**空闲关窗**
+（无运行中任务）后不残留 `MiniPi.exe` / `javaw.exe`；**运行中 bash 任务的关窗 kill 未实机
+验证**，属已知残余风险（PRD §11.1，后续 issue 跟踪）。
 
 ## 从源码构建（开发机）
 

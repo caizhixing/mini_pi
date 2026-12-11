@@ -230,6 +230,7 @@
 - 日期：2026-12-11
 - 背景：v1 设置存 HKCU `JavaSoft\Prefs\com\mini\pi\settings`（12 键），会话/工作区在 `%APPDATA%\MiniPi\{workspace,sessions}`。
 - 选定：desktop 复用 `PreferencesSettingsStore` 读写同一 HKCU 键，保证 v1→v2 升级后设置不丢；数据目录继续走 `EnginePaths` 的 `%APPDATA%\MiniPi` 布局。
+- 风险（复审 N3，D-v2-18 补记）：`java.util.prefs` 不是 Android 官方 API，`:shared` 中 `PreferencesSettingsStore` 会被打进 APK 但 Android 侧不调用（Android 走 `app` 的 `DataStoreSettingsStore`）；类校验/初始化风险留在 APK 内，后续若 Android 误用需以 lint 或测试兜底，不视为当前阻塞。
 - 被否：把设置迁到 `%APPDATA%\MiniPi\settings.json`（破坏 v1 升级兼容、需迁移逻辑）。
 
 ## D30 产物版本常量位置
@@ -294,7 +295,7 @@ PRD §9 用 `D-v2-N`，本文件用 `DNN`；两者并存，映射如下（其余
 4. app 侧只保留 5 个单测（`ChatViewModelTest` 21 用例迁 `:ui`，FR-20 薄壳的预期结果）。
 5. desktop `runtimeOnly kotlinx-coroutines-swing`（`:ui` 依赖 `Dispatchers.Main.immediate`；catalog 已声明版本，未改 toml）。
 6. zip 首次冷启动可能 >3s（杀软扫描 JRE），warm 启动 ≤2s 达标。
-7. zip 用 jpackage 打包（JDK21）+ Gradle 构建（JDK25）；jpackage 产物不可字节复现，以本轮 sha256 为准。
+7. zip 用 jpackage 打包（JDK21）+ Gradle 构建（JDK25）；jpackage 规范上不保证产物字节可复现（含时间戳等元数据），但本环境本轮独立复跑 exe/zip sha256 逐字节一致（见 PR #37 证据），以本轮 sha256 为准。
 8. G6 最小窗口证据为逻辑像素截图 + 物理 rect 数值双证（D34）。
 9. 三角色同族模型（D25）。
 10. v1 的 `datastore/` 备份排除依赖 Android backup XML（无 OS 级 verify，静态证据为据）。

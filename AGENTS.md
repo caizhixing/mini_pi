@@ -18,7 +18,7 @@ $env:GRADLE_OPTS="-Dorg.gradle.java.installations.auto-download=false"
 .\gradlew.bat :core:compileKotlinJvm --offline --console=plain    # core 编译（任务名带 Jvm）
 .\gradlew.bat :core:jvmTest --offline --console=plain             # core 单测（147）
 .\gradlew.bat :shared:test --offline --console=plain              # shared 单测（32）
-.\gradlew.bat :ui:jvmTest --offline --console=plain               # ui 单测 + Roborazzi 截图
+.\gradlew.bat :ui:jvmTest --offline --console=plain               # ui 单测 + 12 张截图生成
 .\gradlew.bat :app:compileDebugKotlin --offline --console=plain   # app 编译（比 assembleDebug 快）
 .\gradlew.bat :app:testDebugUnitTest --offline --console=plain    # app 单测
 .\gradlew.bat :app:assembleDebug --offline --console=plain        # app 打包（仅集成门禁）
@@ -28,7 +28,7 @@ $env:GRADLE_OPTS="-Dorg.gradle.java.installations.auto-download=false"
 
 - 工具链：JDK 25（`JAVA_HOME=E:\android_studio\jbr`）构建；jpackage/产物用 JDK 21（`MINIPI_JDK_HOME` 指向本地 JDK21，缺失会 fail fast）。
 - 版本矩阵：Kotlin 2.2.10 / Gradle 9.6.0 / AGP 9.5.3 / CMP 1.10.3 / Compose BOM 2026.02.01（Android）/ coroutines 1.10.2 / lifecycle 2.9.6 / datastore 1.1.7 / ktor 3.2.4 / serialization 1.8.1。
-- UI 截图由 `:ui:jvmTest` 的 Compose `ImageComposeScene` 测试生成/比对；刷新用 `-DupdateScreenshots=true`，写入 `docs/design/screenshots/`（12 张）。
+- UI 截图由 `:ui:jvmTest` 的 `ComposeSmokeTest`（`ImageComposeScene`）生成 12 张 PNG 到 `ui/build/screenshots/`，并断言进程内两次渲染一致；`-DupdateScreenshots=true` 时复制到 `docs/design/screenshots/`。仓库没有基线截图 diff 框架（G3 的「12 张一致」是两次生成后人工 sha256 复核结论，不是自动门禁）。
 - 产物输出默认 `E:\demo\agents_demo\artifacts\`，可用环境变量 `MINIPI_ARTIFACTS_DIR` 覆盖；产物不进 git。
 - 先 `--offline`；仅当缓存缺失报错时才联网重跑同一任务一次。
 - 不要跑全量 `build`、不要跑 instrumented test、不要动 `gradle/libs.versions.toml`。

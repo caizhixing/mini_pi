@@ -296,7 +296,15 @@ fun main()   // 入口模块内部实现自由；对外仅交付 exe 行为
 
 - NFR-1 代码规范沿用 `AGENTS.md`：不用 `!!`、不拿 `Any` 作业务类型、只用 coroutine；单文件 ≤400 行、单函数 ≤60 行；注释默认零注释。
 - NFR-2 验证分级（沿用 A/B/C）：新增/修改 Kotlin 代码一律 B 级编译；`:core` 测试保持 147 通过；`:shared` 纯域 100% 行覆盖、状态/数据层 ≥90%（jacoco，脚本可置于仓库外）。
-- NFR-3 测试迁移（v2.1 基线，v1 实测 38 个）：`:shared` **≥27**（ChatEngineImpl 10 + BashConfirmation 7 + ConfirmationBridge 10，含 TestSupport 夹具拆分）、`:ui` **≥8**（ChatViewModelTest 8）、`:app` **≥3**（ChatEngineImplTest 中 2 个 DataStore 测试 + ExampleUnitTest）。不得净删除断言；迁移前后在 PR 列对照表。
+- NFR-3 测试迁移（v2.1 基线，v1 实测 38 个；迁移前后对照表）：
+
+| 模块 | v1 基线 | v2 迁移要求 | v2 实测（`--rerun-tasks`） | 覆盖用例 |
+|---|---|---|---|---|
+| `:shared` | ≥27 | ChatEngineImpl 10 + BashConfirmation 7 + ConfirmationBridge 10（含 TestSupport 夹具拆分） | 32 | 5 个测试类、32 例 |
+| `:ui` | ≥8 | ChatViewModelTest 8 | 60 | 7 个测试类、60 例 |
+| `:app` | ≥3 | ChatEngineImplTest 中 2 个 DataStore 测试 + ExampleUnitTest | 5 | 2 个测试类、5 例 |
+
+  `:shared`/`:ui`/`:app` 均不得净删除断言；本表为迁移对照结论，`:core` 保持 147 例不变（NFR-2/G1）。
 - NFR-4 日志与隐私：新代码不打印 API Key、文件内容、会话正文（沿用 v1 边界）。
 - NFR-5 可访问性：按 `docs/design/ui-spec.md` §7 checklist 交付（深浅对比、焦点、语义标签、减少动效）。
 - NFR-6 性能：桌面冷启动到窗口可见 ≤3s（本机实测记录）；UI 不引入明显卡顿（消息列表 LazyColumn、长工具输出折叠）。
@@ -381,7 +389,7 @@ fun main()   // 入口模块内部实现自由；对外仅交付 exe 行为
 
 ## 11. 实现偏差与门禁备注（issue #27 收尾登记）
 
-以下为实现相对 PRD 文字/图示的偏差或门禁解释说明，均有对应 DECISIONS 条目；冻结签名清单（§2.2）未改动。
+以下为实现相对 PRD 文字/图示的偏差或门禁解释说明。第 2/4/5/6/7/8 条有对应决策条目（D26/D32/D31/D34/D33/PRD 外清单 #3）；第 1/3 条是实现落地记录（#25 薄壳化、依赖版本内联），第 9/10 条为复审遗留项的如实登记；冻结签名清单（§2.2）未改动。
 
 | # | 偏差/备注 | 决策依据 |
 |---|---|---|
@@ -393,11 +401,22 @@ fun main()   // 入口模块内部实现自由；对外仅交付 exe 行为
 | 6 | 便携 zip 首次冷启动 5.4–6.6s（杀软扫描自带 JRE），同目录 warm 启动 1.7–2.0s；G6 的 3s 门槛按 warm 启动判定，冷启动数字如实登记 | D34/#27 门禁备注（PRD 外决策 #6） |
 | 7 | 覆盖率：`:shared` 纯域类行覆盖 100%、整体 90.10%，但状态层 `shared.domain.impl` 包行覆盖 89.74%，较 G2「状态层 ≥90%」低 0.26pp，如实登记为 v2 偏差，不在文档收尾中改测试 | D33 |
 | 8 | 备份语义：仅 `datastore/` 按 FR-21 排除；`sessions/` 仍参与 Android 自动备份（v1 契约未改） | DECISIONS PRD 外决策清单 #3 |
+| 9 | `:shared` 的 `ChatEngineFactory` 把 `EnginePaths.workspaceDir.path` 原样传给 `JvmShell`，而 v1 传的是 `JvmWorkspace.rootPath`（canonical）。当前 `JvmShell` 内部按 `absoluteFile` 解析，本机路径（无 `..`/短文件名）下行为一致；理论差异在于含 `..`、符号链接或 8.3 短名的路径可能解析到不同目录 | 复审 N7：理论差异，登记不阻塞；后续 issue 建议统一注入 canonical 路径并补 1 例路径断言 |
+| 10 | 仓库没有 CI checks（无 GitHub Actions），门禁以本地 `--offline` + 独立 worktree 复跑证据为准；PR body 记录命令、日志与 sha256，评审可复现 | 复审 N8：以本地验证证据为准，最终交付报告引用同一批证据 |
 
-G7 未覆盖路径（本机 150% DPI / Windows 11 桌面环境下不可自动化或未纳入门禁的冒烟项）：
+### 11.1 G7 未覆盖路径（对照 checklist #27-6，每条含原因/风险/后续建议）
 
-- Android 真机/模拟器路径：系统栏随主题切换（FR-20）、备份规则实际生效（FR-21）、APK 安装启动——只有编译与静态检查证据，instrumented test 不在门禁内。
-- 真实 API Key 的端到端流式对话（含网络错误/限流分支）：门禁用 fake provider 与本地测试服务器，未使用真实 key 扣费请求。
-- 工具卡片三态、确认弹窗键盘路径、会话切换的**自动化 UI 断言**：`:ui:jvmTest` 覆盖 Compose 冒烟与 ViewModel/状态层；桌面侧为人工冒烟截图（设置页/聊天页），无 Compose UI 自动化框架。
-- 桌面其他 DPI（100%/125%/200%）与多显示器组合的窗口钳制：仅验证本机 150% DPI。
-- Windows 10 环境：仅验证 Windows 11 x64。
+已覆盖：Windows 11 x64 / 150% DPI 桌面窗口与启动关闭（G6）、未配置引导与真实 API Key 手工会话（G7，截图证据）、深/浅主题桌面截图（G1–G5 同批）。
+
+| 未覆盖路径 | 未覆盖原因 | 残余风险 | 后续 issue 建议 |
+|---|---|---|---|
+| Android FR-20 系统栏三主题/白闪 | 设备档（instrumented/真机）不在门禁内，无模拟器自动化 | 系统栏图标与主题切换在真机上可能白闪或对比不足 | 设备档冒烟脚本 + 三主题截图对照 ui-spec §7 |
+| Android FR-21 备份真实排除 | 需真实云备份/设备迁移环境；门禁只静态核对 backup rules XML | 系统版本差异若忽略排除规则，`datastore/`（含 apiKey）可能被云备份 | 真机同账号备份恢复验证（隐私相关，优先） |
+| Android 返回键真机手势/三键 | 无设备档；`:ui` 只有 `backAction` 纯函数与 `PlatformBackHandler` 测试 | 手势/三键返回在 Activity 容器上的实际分发可能与测试假设不同（确认弹窗吞返回、侧栏先关） | 设备档返回键回归（侧栏/确认弹窗/未配置三态） |
+| Android IME/insets | 无设备档，桌面端无软键盘；Compose 测试不模拟 IME 动画 | 键盘弹出可能遮挡输入框/底部操作；edge-to-edge insets 在真机可能重复留白 | 设备档 IME 弹起/收起截图 + 输入区可用性断言 |
+| Android 旋转 | 无设备档；`:ui` 仅有宽/窄尺寸 Compose 测试 | 旋转后 `ViewModel`/engine 存活语义无法仅由单测证明，可能丢进行中输出（PRD §10） | 设备档旋转回归（流式进行中旋转不丢输出） |
+| 运行中 bash 任务关窗 kill | G6 只验证空闲关窗；构造长任务 + 关窗需额外 harness，杀进程树在无窗口环境不可靠 | `taskkill /T` 若失败会残留 javaw/子进程。代码路径存在（`ChatEngineImpl.close()` → `JvmShell.killAll()`），但该路径**未实机验证** | 构造 sleep 子进程 → 关窗 → `Get-Process` 校验残留 |
+| 真实 API Key 端到端（含网络错误/限流） | 门禁用 fake provider/本地测试服务器，未消耗真实额度；真实 key 扣费与网络抖动不可控 | 真实 provider 的错误码/限流分支可能与 fake 不同（错误横幅文案/重试行为） | 真实 key 冒烟脚本（可复用 G7 手工步骤） |
+| 桌面 100%/125%/200% DPI 与多显示器 | 只在 150% 单显示器验证；改 DPI 需重启显示配置 | 最小窗口钳制在非 150% DPI 下可能仍按物理像素误算（D27 只证明 150%） | DPI 矩阵冒烟脚本（含多显示器） |
+| 干净 Windows 10 / SmartScreen | 本机仅 Windows 11；未签名 zip 的 SmartScreen 交互无法自动化 | Win10 的 JRE/DPI/字体差异可能导致窗口或文本异常 | Win10 VM 冒烟 + SmartScreen 提示截图 |
+| 工具卡片三态/确认弹窗键盘路径/会话切换的自动化 UI 断言 | `:ui:jvmTest` 覆盖 Compose 冒烟与状态层；桌面侧为人工截图，无 UI 自动化框架 | 交互回归只能靠人工，后续 UI 改动缺少自动守护 | 引入 Compose UI test（desktop）或 `:ui` 语义树断言 |

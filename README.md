@@ -129,7 +129,7 @@ v2 起默认深色主题（`theme_mode` 可切 `DARK`/`LIGHT`/`SYSTEM`），系�
   解压后双击 `MiniPi\MiniPi.exe` 启动；标题 `MiniPi`，初始窗口 1280×820 dp（最小 960×600 dp）。
 - 数据目录：`%APPDATA%\MiniPi\workspace`（工作区）与 `%APPDATA%\MiniPi\sessions`（会话 JSONL）；
   设置写入 `HKCU\Software\JavaSoft\Prefs\com\mini\pi\settings`。
-- 关闭窗口即退出，内核会先结束正在运行的 `bash` 子进程；正常关闭后无残留进程。
+- 关闭窗口即退出；代码路径上内核会先结束正在运行的 `bash` 子进程（`ChatEngineImpl.close()` → `JvmShell.killAll()`，Windows 用 `taskkill /F /T`）。G6 已实测空闲关窗无 `MiniPi.exe`/`javaw.exe` 残留；**运行中 bash 任务关窗 kill 未实机验证**（见 PRD §11.1 与 docs/usage-windows.md）。
 - 构建：`.\gradlew.bat :desktop:packagePortableZip --offline --console=plain`（jpackage 用 JDK 21，
   通过 `MINIPI_JDK_HOME` 指定）。详细说明（SmartScreen、离线构建、限制）见
   [docs/usage-windows.md](docs/usage-windows.md)。
