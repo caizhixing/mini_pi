@@ -50,6 +50,7 @@ class ChatViewModelTest {
         val engine = FakeChatEngine()
         val viewModel = ChatViewModel(engine)
         assertTrue(viewModel.uiState.value.initialized)
+        assertEquals(1, engine.initializeCount)
 
         viewModel.onInputChange("你好")
         assertTrue(viewModel.uiState.value.canSend)
@@ -159,6 +160,43 @@ class ChatViewModelTest {
     }
 
     @Test
+    fun `prefixed failure messages are not double labeled`() = runTest(dispatcher) {
+        listOf(
+            ErrorCategory.MODEL to "[model] 模型不可用",
+            ErrorCategory.TOOL to "[tool] 工具执行失败",
+            ErrorCategory.SESSION to "[session] 会话文件损坏",
+            ErrorCategory.USER to "[user] 已中断",
+        ).forEach { (category, message) ->
+            val engine = FakeChatEngine()
+            val viewModel = ChatViewModel(engine)
+            engine.emitEvent(AgentEvent.Failure(category, message))
+            advanceUntilIdle()
+            val error = viewModel.uiState.value.error
+            assertEquals(message, error?.let { it.label + it.message })
+        }
+    }
+
+    @Test
+    fun `existing engine session skips initialize and keeps streaming state`() = runTest(dispatcher) {
+        val inFlight = AgentState(
+            sessionId = "session-live",
+            messages = listOf(ChatMessage.user("继续写"), ChatMessage.assistant("好的")),
+            isStreaming = true,
+            streamingMessage = ChatMessage.assistant("正在写"),
+        )
+        val engine = FakeChatEngine(initialState = inFlight)
+        val viewModel = ChatViewModel(engine)
+        advanceUntilIdle()
+
+        assertEquals(0, engine.initializeCount)
+        val state = viewModel.uiState.value
+        assertTrue(state.initialized)
+        assertTrue(state.isStreaming)
+        assertEquals("正在写", state.streamingMessage?.content)
+        assertEquals(2, state.messages.size)
+    }
+
+    @Test
     fun `save settings delegates to engine and invokes callback`() = runTest(dispatcher) {
         val engine = FakeChatEngine(configured = false)
         val viewModel = ChatViewModel(engine)
@@ -176,8 +214,11 @@ class ChatViewModelTest {
         viewModel.uiState.value.chatItems().filterIsInstance<ChatListItem.Tool>()
 }
 
-private class FakeChatEngine(configured: Boolean = true) : ChatEngine {
-    private val agentState = MutableStateFlow(AgentState())
+private class FakeChatEngine(
+    configured: Boolean = true,
+    initialState: AgentState = AgentState(),
+) : ChatEngine {
+    private val agentState = MutableStateFlow(initialState)
     private val eventFlow = MutableSharedFlow<AgentEvent>(extraBufferCapacity = 16)
     private val confirmationFlow = MutableSharedFlow<ConfirmationRequest>(extraBufferCapacity = 16)
     private val settingsFlow = MutableStateFlow(AppSettings(apiKey = if (configured) "sk-test" else ""))
@@ -192,8 +233,12 @@ private class FakeChatEngine(configured: Boolean = true) : ChatEngine {
     val sent = mutableListOf<String>()
     val resolved = mutableListOf<Pair<String, ConfirmationDecision>>()
     var updateSettingsCount = 0
+    var initializeCount = 0
 
-    override suspend fun initialize(): Boolean = true
+    override suspend fun initialize(): Boolean {
+        initializeCount++
+        return true
+    }
 
     override fun send(text: String) {
         sent += text

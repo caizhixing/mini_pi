@@ -45,7 +45,10 @@ data class ChatError(
     val message: String,
 ) {
     val label: String
-        get() = category?.let { "[${it.name.lowercase()}] " }.orEmpty()
+        get() {
+            val categoryName = category?.name?.lowercase() ?: return ""
+            return if (message.trimStart().startsWith("[$categoryName]")) "" else "[$categoryName] "
+        }
 }
 
 sealed interface ChatListItem {

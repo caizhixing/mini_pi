@@ -66,7 +66,11 @@ class ChatViewModel(private val engine: ChatEngine) : ViewModel() {
             engine.confirmations.collect { request -> confirmations.update { it + request } }
         }
         viewModelScope.launch {
-            engine.initialize()
+            // 引擎由 AppContainer 进程级持有：会话已存在时再 initialize() 会 replaceAgent → abort 进行中的本轮
+            //（Back 结束 Activity 后重进 App 的场景），因此只在引擎尚未启动会话时初始化。
+            if (engine.state.value.sessionId.isBlank()) {
+                engine.initialize()
+            }
             local.update { it.copy(initialized = true) }
             engine.refreshSessions()
         }
