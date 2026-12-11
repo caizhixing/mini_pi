@@ -16,6 +16,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 /**
  * JSONL 会话：append-only，一行一个条目，第一行是版本头。
@@ -62,7 +64,7 @@ class JsonlSessionStore private constructor(
         if (!file.exists()) return emptyList()
         val entries = mutableListOf<SessionEntry>()
         file.forEachLine(Charsets.UTF_8) { line ->
-            if (line.isBlank()) return@forEachLine
+            if (line.isBlank() || isSessionHeader(line)) return@forEachLine
             val parsed = runCatching { SessionJson.json.decodeFromString(MessageLineSerializer, line) }
             if (parsed.isSuccess) {
                 entries += parsed.getOrThrow()
@@ -72,6 +74,10 @@ class JsonlSessionStore private constructor(
         }
         return entries
     }
+
+    private fun isSessionHeader(line: String): Boolean = runCatching {
+        SessionJson.json.parseToJsonElement(line).jsonObject["type"]?.jsonPrimitive?.content
+    }.getOrNull() == "session_header"
 
     companion object {
         private val MessageLineSerializer = SessionEntry.serializer()

@@ -5,6 +5,7 @@ import com.mini.pi.core.AgentEvent
 import com.mini.pi.core.ChatMessage
 import com.mini.pi.core.ErrorCategory
 import com.mini.pi.core.MessageEntry
+import com.mini.pi.core.MessageRole
 import com.mini.pi.core.session.JsonlSessionStore
 import com.mini.pi.domain.AppSettings
 import java.io.File
@@ -63,7 +64,8 @@ class ChatEngineImplTest {
 
         val state = fixture.engine.state.value
         assertTrue(state.sessionId.isNotBlank())
-        assertTrue(state.messages.isEmpty())
+        assertEquals(listOf(MessageRole.SYSTEM), state.messages.map { it.role })
+        assertTrue(state.messages.single().content.isNotBlank())
         assertEquals(1, fixture.engine.sessions.value.size)
         assertEquals(configuredSettings.model, fixture.engine.sessions.value.first().model)
     }
@@ -90,6 +92,10 @@ class ChatEngineImplTest {
         }
 
         fixture.engine.send("你好")
+        val deadline = System.nanoTime() + 10_000_000_000L
+        while (events.none { it is AgentEvent.Failure } && System.nanoTime() < deadline) {
+            advanceUntilIdle()
+        }
         advanceUntilIdle()
 
         val failure = events.filterIsInstance<AgentEvent.Failure>().singleOrNull()
