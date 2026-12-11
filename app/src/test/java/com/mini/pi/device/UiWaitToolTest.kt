@@ -8,11 +8,16 @@ import com.mini.pi.shared.device.CapabilityView
 import com.mini.pi.shared.device.UiNode
 import com.mini.pi.shared.device.UiTree
 import com.mini.pi.shared.device.UiTreeSerializer
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -92,6 +97,28 @@ class UiWaitToolTest {
 
         assertTrue(result.isError)
         assertTrue(result.content.contains("TIMEOUT"))
+    }
+
+    @Test
+    fun waitRunsOffCallingThread() = runBlocking {
+        val callingThread = Thread.currentThread()
+        val readerThread = AtomicReference<Thread?>(null)
+        val reader = UiTreeReader {
+            readerThread.set(Thread.currentThread())
+            UiTree(nodes = listOf(UiNode(text = "done")))
+        }
+
+        val tool = UiWaitTool(
+            reader = reader,
+            capabilities = capabilities(),
+            serializer = UiTreeSerializer(),
+            treeDispatcher = Dispatchers.IO,
+        )
+        val result = tool.execute(ToolCall(CALL_ID, "ui_wait", """{"textContains":"done","timeoutMs":1000}"""))
+
+        assertFalse(result.isError)
+        assertNotNull(readerThread.get())
+        assertNotSame(callingThread, readerThread.get())
     }
 
     @Test

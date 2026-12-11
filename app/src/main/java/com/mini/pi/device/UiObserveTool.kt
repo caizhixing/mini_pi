@@ -78,10 +78,7 @@ class UiObserveTool(
                     "请在系统设置中确认无障碍授权后重试。",
             ),
         )
-        val payload = withContext(treeDispatcher) {
-            serializer.invalidate()
-            serializer.serialize(tree)
-        }
+        val payload = withContext(treeDispatcher) { serializer.replace(tree) }
         return DeviceToolResults.success(call, payload)
     }
 

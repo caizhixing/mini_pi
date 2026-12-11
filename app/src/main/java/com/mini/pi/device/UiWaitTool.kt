@@ -68,8 +68,7 @@ class UiWaitTool(
             val payload = withContext(treeDispatcher) {
                 val tree = reader.readTree()
                 if (tree != null && condition.matches(tree)) {
-                    serializer.invalidate()
-                    serializer.serialize(tree)
+                    serializer.replace(tree)
                 } else {
                     null
                 }

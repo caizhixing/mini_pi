@@ -13,11 +13,24 @@ import kotlinx.coroutines.sync.withLock
  *
  * [Mutex] 覆盖整个序列化：AgentLoop 会并发 `async` 多个工具调用，而 ref 注册表与
  * 节点计数是共享状态；不加锁会出现同一代内 ref 交错或 `truncated` 计数错乱。
+ * [replace] 把「失效旧树 + 生成新 ref + 截断」放在同一把锁内；只调 [serialize] 会让
+ * `invalidate()` 与序列化分开，两个并发观察可交错出同代 ref 覆盖。
  */
 class UiTreeSerializer(private val refs: UiRefRegistry = UiRefRegistry()) {
     private val mutex = Mutex()
 
-    suspend fun serialize(tree: UiTree): String = mutex.withLock {
+    suspend fun serialize(tree: UiTree): String = mutex.withLock { encode(tree) }
+
+    suspend fun replace(tree: UiTree): String = mutex.withLock {
+        refs.invalidate()
+        encode(tree)
+    }
+
+    suspend fun invalidate() {
+        mutex.withLock { refs.invalidate() }
+    }
+
+    private suspend fun encode(tree: UiTree): String {
         val output = StringBuilder(INITIAL_CAPACITY)
         val state = SerializationState(output)
         output.append("{\"app\":")
@@ -27,11 +40,7 @@ class UiTreeSerializer(private val refs: UiRefRegistry = UiRefRegistry()) {
         output.append(",\"nodes\":[")
         tree.nodes.forEachIndexed { index, node -> state.appendNode(node, index.toString()) }
         output.append("],\"truncated\":").append(state.truncated).append('}')
-        output.toString()
-    }
-
-    suspend fun invalidate() {
-        mutex.withLock { refs.invalidate() }
+        return output.toString()
     }
 
     private inner class SerializationState(private val output: StringBuilder) {

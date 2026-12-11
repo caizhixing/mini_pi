@@ -51,6 +51,22 @@ class UiTreeSerializerTest {
     }
 
     @Test
+    fun replaceInvalidatesPreviousGeneration() = runTest {
+        val refs = UiRefRegistry()
+        val serializer = UiTreeSerializer(refs)
+        val first = serializer.serialize(UiTree(nodes = listOf(UiNode(text = "first"))))
+        val firstRef = first.substringAfter("\"ref\":\"").substringBefore('"')
+        assertTrue(refs.resolve(firstRef) is UiRefResolution.Active)
+
+        val second = serializer.replace(UiTree(nodes = listOf(UiNode(text = "second"))))
+        val secondRef = second.substringAfter("\"ref\":\"").substringBefore('"')
+
+        assertTrue(refs.resolve(firstRef) is UiRefResolution.Stale)
+        assertTrue(refs.resolve(secondRef) is UiRefResolution.Active)
+        assertFalse(firstRef == secondRef)
+    }
+
+    @Test
     fun escapesControlCharacters() = runTest {
         val json = UiTreeSerializer().serialize(UiTree(nodes = listOf(UiNode(text = "a\u000Bb"))))
 
