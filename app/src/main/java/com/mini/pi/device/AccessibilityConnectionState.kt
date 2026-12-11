@@ -16,6 +16,12 @@ class AccessibilityConnectionState {
     val isConnected: Boolean
         get() = _connected.value
 
+    /**
+     * 读树入口按当前连接事实取 Service：系统设置勾选但进程内未连接时返回 null，
+     * 调用方必须按「读不到」处理，不能拿旧实例继续读。
+     */
+    fun currentService(): AccessibilityService? = holder
+
     fun connect(owner: AccessibilityService) {
         holder = owner
         _connected.value = true

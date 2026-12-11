@@ -18,6 +18,8 @@ enum class DeviceToolErrorCode(val code: String) {
     NO_HANDLER("NO_HANDLER"),
     NOT_FOUND("NOT_FOUND"),
     UNSUPPORTED("UNSUPPORTED"),
+    NO_ACCESSIBLE_NODES("NO_ACCESSIBLE_NODES"),
+    TIMEOUT("TIMEOUT"),
 }
 
 data class DeviceToolFailure(
@@ -29,7 +31,8 @@ data class DeviceToolFailure(
 
     val isRetryable: Boolean
         get() = when (code) {
-            DeviceToolErrorCode.INVALID_ARGUMENT, DeviceToolErrorCode.NOT_FOUND -> true
+            DeviceToolErrorCode.INVALID_ARGUMENT, DeviceToolErrorCode.NOT_FOUND,
+            DeviceToolErrorCode.NO_ACCESSIBLE_NODES, DeviceToolErrorCode.TIMEOUT -> true
             DeviceToolErrorCode.NEEDS_PERMISSION, DeviceToolErrorCode.NO_HANDLER,
             DeviceToolErrorCode.UNSUPPORTED -> false
         }
