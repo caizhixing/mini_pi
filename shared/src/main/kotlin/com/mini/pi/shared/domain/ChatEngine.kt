@@ -36,4 +36,9 @@ interface ChatEngine {
     fun resolveConfirmation(requestId: String, decision: ConfirmationDecision)
 
     fun close()
+
+    /**
+     * 当前工具集（只读）。工具在 [initialize]/[send] 时才装配，UI 与测试据此核对装配结果。
+     */
+    fun toolNames(): List<String>
 }

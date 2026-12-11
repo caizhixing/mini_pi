@@ -3,6 +3,7 @@ package com.mini.pi.shared.domain.impl
 import com.mini.pi.core.ConfirmationDecision
 import com.mini.pi.core.ConfirmationGate
 import com.mini.pi.core.ConfirmationRequest
+import com.mini.pi.shared.domain.ToolGateProvider
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -21,7 +22,7 @@ internal sealed interface BrokerDecision {
  */
 internal class ConfirmationBroker(
     private val readOnly: () -> Boolean,
-) {
+) : ToolGateProvider {
     private data class Pending(
         val toolName: String,
         val request: ConfirmationRequest,
@@ -37,7 +38,7 @@ internal class ConfirmationBroker(
     private var sequence = 0
     private var closed = false
 
-    fun gateFor(toolName: String): ConfirmationGate = ConfirmationGate { request ->
+    override fun gateFor(toolName: String): ConfirmationGate = ConfirmationGate { request ->
         when (val decision = awaitDecision(toolName, request)) {
             BrokerDecision.Allowed -> ConfirmationDecision.ALLOW
             is BrokerDecision.Denied -> ConfirmationDecision.DENY

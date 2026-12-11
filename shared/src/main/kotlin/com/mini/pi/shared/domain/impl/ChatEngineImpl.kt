@@ -22,6 +22,7 @@ import com.mini.pi.core.tool.AgentTool
 import com.mini.pi.shared.domain.AppSettings
 import com.mini.pi.shared.domain.ChatEngine
 import com.mini.pi.shared.domain.SettingsStore
+import com.mini.pi.shared.domain.ToolGateProvider
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -46,6 +47,7 @@ internal class ChatEngineImpl(
     private val clock: Clock,
     parentScope: CoroutineScope,
     private val osName: String = System.getProperty("os.name") ?: "Android",
+    private val toolFactory: ((ToolGateProvider) -> List<AgentTool>)? = null,
 ) : ChatEngine {
     private val engineScope = CoroutineScope(parentScope.coroutineContext + SupervisorJob(parentScope.coroutineContext[Job]))
     private val sessionRepository = SessionRepository(sessionsDir, workspace.rootPath, clock)
@@ -60,6 +62,7 @@ internal class ChatEngineImpl(
     private var trackedStreaming: ChatMessage? = null
     private val trackedPending = mutableSetOf<String>()
     private var trackedCostUsd = 0.0
+    private var assembledTools: List<AgentTool> = emptyList()
     private var closed = false
 
     override val state: StateFlow<AgentState> = _state.asStateFlow()
@@ -177,6 +180,8 @@ internal class ChatEngineImpl(
         engineScope.cancel()
     }
 
+    override fun toolNames(): List<String> = assembledTools.map { it.spec.name }
+
     private suspend fun ensureAgent(): Agent? {
         val settings = currentSettings()
         if (!settings.isConfigured) return null
@@ -198,18 +203,21 @@ internal class ChatEngineImpl(
             sessionId = session.sessionId,
         )
         val provider = providerFactory(settings)
+        val tools = buildTools()
+        assembledTools = tools
         return Agent(
             initialState = initialState,
             config = settings.toAgentConfig(),
             provider = provider,
-            tools = buildTools(),
+            tools = tools,
             scope = engineScope,
             session = session,
             compactor = compactorFactory(provider, settings),
         )
     }
 
-    private fun buildTools(): List<AgentTool> = ToolSetFactory.assemble(workspace, shell, broker)
+    private fun buildTools(): List<AgentTool> =
+        toolFactory?.invoke(broker) ?: ToolSetFactory.assemble(workspace, shell, broker)
 
     private suspend fun buildSystemPrompt(settings: AppSettings): String {
         val environment = EnvironmentInfo(
@@ -304,4 +312,3 @@ private fun AppSettings.toAgentConfig(): AgentConfig = AgentConfig(
     maxTurns = maxTurns,
     requestTimeoutMs = requestTimeoutMs,
 )
-
