@@ -3,6 +3,7 @@ package com.mini.pi.domain.impl
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import com.mini.pi.core.AgentEvent
 import com.mini.pi.core.ChatMessage
+import com.mini.pi.core.ErrorCategory
 import com.mini.pi.core.MessageEntry
 import com.mini.pi.core.session.JsonlSessionStore
 import com.mini.pi.domain.AppSettings
@@ -17,6 +18,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -90,8 +92,10 @@ class ChatEngineImplTest {
         fixture.engine.send("你好")
         advanceUntilIdle()
 
-        assertTrue(events.any { it is AgentEvent.Failure })
-        assertEquals("agent loop 尚未实现", fixture.engine.state.value.errorMessage)
+        val failure = events.filterIsInstance<AgentEvent.Failure>().singleOrNull()
+        assertNotNull(failure)
+        assertEquals(ErrorCategory.MODEL, failure?.category)
+        assertFalse(fixture.engine.state.value.errorMessage.isNullOrBlank())
         assertFalse(fixture.engine.state.value.isStreaming)
     }
 

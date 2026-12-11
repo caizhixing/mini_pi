@@ -19,7 +19,6 @@ import com.mini.pi.core.Shell
 import com.mini.pi.core.TokenEstimator
 import com.mini.pi.core.Workspace
 import com.mini.pi.core.tool.AgentTool
-import com.mini.pi.core.tool.DefaultTools
 import com.mini.pi.domain.AppSettings
 import com.mini.pi.domain.ChatEngine
 import com.mini.pi.domain.SettingsStore
@@ -209,10 +208,7 @@ class ChatEngineImpl(
         )
     }
 
-    private fun buildTools(): List<AgentTool> = DefaultTools.create(workspace, shell, broker.gateFor("bash"))
-        .map { tool ->
-            if (tool.spec.name == "write" || tool.spec.name == "edit") ConfirmingTool(tool, broker) else tool
-        }
+    private fun buildTools(): List<AgentTool> = ToolSetFactory.assemble(workspace, shell, broker)
 
     private suspend fun buildSystemPrompt(settings: AppSettings): String {
         val environment = EnvironmentInfo(
