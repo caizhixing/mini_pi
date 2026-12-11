@@ -378,3 +378,26 @@ fun main()   // 入口模块内部实现自由；对外仅交付 exe 行为
 - 旧设置/会话文件可直接读取，无迁移崩溃；升级后默认深色。
 - 发送、流式渲染、工具卡片、确认弹窗（拒绝/允许一次等 v1 决策）、中断、新会话、打开历史会话、错误横幅、成本/上下文/turn 展示行为不变。
 - 旋转屏幕不丢失进行中的输出（`ViewModel`/engine 存活语义与 v1 一致）。
+
+## 11. 实现偏差与门禁备注（issue #27 收尾登记）
+
+以下为实现相对 PRD 文字/图示的偏差或门禁解释说明，均有对应 DECISIONS 条目；冻结签名清单（§2.2）未改动。
+
+| # | 偏差/备注 | 决策依据 |
+|---|---|---|
+| 1 | `:app` 的 `MainActivity` 实际以 `MiniPiAppChrome + MiniPiApp(engine)` 组合承载共享 UI；`Chrome` 只负责系统窗口外观（edge-to-edge/系统栏/WindowInsets），界面仍全部来自 `:ui` | PRD §2 架构图按统一入口 `MiniPiApp` 描述，`#25` 薄壳化落地时引入 Chrome 包裹层 |
+| 2 | 返回键语义由 `:ui` 的 `backAction` 状态 + expect/actual `PlatformBackHandler` 实现，`ChatUiState` 冻结字段未加返回相关字段 | D26（PRD `D-v2-10`） |
+| 3 | `:desktop` 增加 `runtimeOnly kotlinx-coroutines-swing`：`Dispatchers.Main.immediate` 在桌面端需要 Swing 主线程调度器；版本取 catalog 既有声明，未改 `libs.versions.toml` | DECISIONS PRD 外决策清单 #5 |
+| 4 | LIGHT/SYSTEM 主题冷启动首帧先按 DARK 绘制再切换：主题来自异步读 DataStore，首帧无法阻塞等待 | D32（PRD 外决策 #1） |
+| 5 | 未配置（apiKey 空）点保存后 v2 回聊天页，v1 停留设置页：本轮不修，留后续 issue | D31（PRD 外决策 #2） |
+| 6 | 便携 zip 首次冷启动 5.4–6.6s（杀软扫描自带 JRE），同目录 warm 启动 1.7–2.0s；G6 的 3s 门槛按 warm 启动判定，冷启动数字如实登记 | D34/#27 门禁备注（PRD 外决策 #6） |
+| 7 | 覆盖率：`:shared` 纯域类行覆盖 100%、整体 90.10%，但状态层 `shared.domain.impl` 包行覆盖 89.74%，较 G2「状态层 ≥90%」低 0.26pp，如实登记为 v2 偏差，不在文档收尾中改测试 | D33 |
+| 8 | 备份语义：仅 `datastore/` 按 FR-21 排除；`sessions/` 仍参与 Android 自动备份（v1 契约未改） | DECISIONS PRD 外决策清单 #3 |
+
+G7 未覆盖路径（本机 150% DPI / Windows 11 桌面环境下不可自动化或未纳入门禁的冒烟项）：
+
+- Android 真机/模拟器路径：系统栏随主题切换（FR-20）、备份规则实际生效（FR-21）、APK 安装启动——只有编译与静态检查证据，instrumented test 不在门禁内。
+- 真实 API Key 的端到端流式对话（含网络错误/限流分支）：门禁用 fake provider 与本地测试服务器，未使用真实 key 扣费请求。
+- 工具卡片三态、确认弹窗键盘路径、会话切换的**自动化 UI 断言**：`:ui:jvmTest` 覆盖 Compose 冒烟与 ViewModel/状态层；桌面侧为人工冒烟截图（设置页/聊天页），无 Compose UI 自动化框架。
+- 桌面其他 DPI（100%/125%/200%）与多显示器组合的窗口钳制：仅验证本机 150% DPI。
+- Windows 10 环境：仅验证 Windows 11 x64。
