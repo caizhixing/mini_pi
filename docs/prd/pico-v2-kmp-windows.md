@@ -1,0 +1,311 @@
+# pico v2 PRD — KMP 共享 UI + Windows 桌面端 + 视觉重设计
+
+> 状态：**待用户确认**（阶段 1 产出）。确认后进入阶段 2 拆 issue。
+> 版本：v2.0 · 基线 main `7aad6a0`（v1 已交付，见 `docs/prd/pico-android.md`）
+> 需求来源（用户原话）："增加第二版本需求 支持kmp 需要能支持生成运行在windows上的产物 还有整体风格使用 ui-ux-pro-max 重新设计一下 这个任务整体使用 E:\work\.agents\skills\multi-agent-pr-flow 来完成"
+> 已确认的用户选择：三角色模型均 `ss/deepseek-flash[1m]`（同家族违例，见 D-v2-8）；采用完整 Compose Multiplatform 形态；Windows 产物为便携版 app-image；UI 深色默认 + 支持亮色。
+
+---
+
+## 1. 目标与非目标
+
+### 1.1 目标
+
+1. **KMP 化前端**：把 UI 与状态层抽成 Compose Multiplatform 共享模块，Android 与 Windows 桌面共用同一套界面与 `ViewModel`。
+2. **Windows 产物**：Windows 10/11 x64 上双击即用的便携版程序（`MiniPi.exe` + 自带 JRE，无需安装 JDK/额外依赖）。
+3. **视觉重设计**：以 ui-ux-pro-max 产出的设计系统为基准，重做聊天主界面、设置页、会话管理、确认弹窗与状态呈现；深色为默认主题，支持亮色与跟随系统。
+4. **行为不回退**：Android 端 v1 全部功能与数据（设置、会话 JSONL、工作区文件）保持可用，v1 测试迁移后全部通过。
+5. 全流程按 multi-agent-pr-flow 执行：PRD → issues → worker/reviewer 并行 → 顺序合并 + 集成门禁。
+
+### 1.2 非目标（本版本不做）
+
+- iOS / macOS / Linux / Web 产物（模块按多平台设计，但不交付这些 target 的产物）。
+- MSI 安装包、代码签名、自动更新、托盘常驻、多窗口、全局快捷键。
+- Markdown 富文本渲染、代码高亮、图片粘贴（保持 v1 纯文本 + 工具输出等宽展示）。
+- 新增业务能力（联网搜索、MCP、多 provider 预设管理等）；仅重设计既有能力。
+- 修改 `:core` 行为与 v1 冻结签名；`:core` 仅允许为编译兼容做零行为改动。
+
+## 2. 模块架构与冻结接口
+
+### 2.1 目标模块图
+
+```
+:core  (KMP, 仅 jvm target —— 保持不变)
+   ↑                         ↑
+:shared (Kotlin/JVM)      :desktop (Kotlin/JVM + Compose Desktop)
+   ↑                         ↑
+:ui (Compose Multiplatform: androidTarget + jvm target)  ← :shared
+   ↑
+:app (Android application，薄壳)
+```
+
+- `:core` 不动：内核循环、工具、provider、会话存储、压缩、prompt（v1 冻结签名继续有效）。
+- `:shared`（新，纯 JVM 11）：从 `:app` 原样迁入 domain 层与实现（`ChatEngine`、`ChatEngineImpl`、`SessionRepository`、`ConfirmationBroker`、`ConfirmingTool`、`BashCommandPolicy`、`ToolSetFactory`、`AppSettings`、`SettingsStore`），新增桌面可用的 `PreferencesSettingsStore` 与统一装配 `ChatEngineFactory`。**不引入 Android 依赖**，Android/桌面共用（与 `:core` 被 Android 消费的方式一致）。
+- `:ui`（新，Compose Multiplatform：`androidTarget` + `jvm`）：主题/设计 token、聊天界面、设置页、会话侧栏/底部弹层、确认弹窗、状态栏、`ChatViewModel`/`ChatUiState`。公共 API 见 §2.2。
+- `:desktop`（新，Kotlin/JVM 21 + Compose Desktop）：`main()`、窗口、桌面装配（`%APPDATA%` 数据目录、`PreferencesSettingsStore`）、打包配置（jpackage app-image）。
+- `:app`（改造）：`MainActivity` 只保留 `MiniPiApp(engine)` 调用；`DataStoreSettingsStore` 留在 Android（依赖 DataStore/Context），新增 `theme_mode` 键读写；旧 `ui/` 包删除。
+
+### 2.2 冻结接口（实现必须逐字节一致；Reviewer 以此为准）
+
+#### `:shared` — `com.mini.pi.shared.domain`
+
+```kotlin
+enum class ThemeMode { DARK, LIGHT, SYSTEM }
+
+data class AppSettings(
+    val baseUrl: String = "https://api.deepseek.com",
+    val apiKey: String = "",
+    val model: String = "deepseek-chat",
+    val contextWindow: Int = 128_000,
+    val keepRecentTokens: Int = 20_000,
+    val maxOutputTokens: Int = 8_192,
+    val autoCompactRatio: Double = 0.8,
+    val maxTurns: Int = 50,
+    val requestTimeoutMs: Long = 120_000,
+    val extraInstructions: String = "",
+    val readOnlyMode: Boolean = false,
+    val themeMode: ThemeMode = ThemeMode.DARK,
+) {
+    val isConfigured: Boolean get() = apiKey.isNotBlank() && baseUrl.isNotBlank() && model.isNotBlank()
+}
+
+interface SettingsStore {
+    val settings: StateFlow<AppSettings>
+    suspend fun load()
+    suspend fun save(settings: AppSettings)
+}
+
+interface ChatEngine {   // 内容与 v1 完全一致，仅换包
+    val state: StateFlow<AgentState>
+    val events: SharedFlow<AgentEvent>
+    val confirmations: SharedFlow<ConfirmationRequest>
+    val settings: StateFlow<AppSettings>
+    val sessions: StateFlow<List<SessionSummary>>
+    suspend fun initialize(): Boolean
+    fun send(text: String)
+    fun steer(text: String)
+    fun abort()
+    suspend fun newSession()
+    suspend fun openSession(sessionId: String)
+    suspend fun refreshSessions()
+    suspend fun compact(focus: String?): Boolean
+    suspend fun updateSettings(newSettings: AppSettings)
+    fun resolveConfirmation(requestId: String, decision: ConfirmationDecision)
+    fun close()
+}
+
+/** 平台无关的目录/环境输入。dataDir 与 sessionsDir/workspaceDir 由平台层创建。 */
+data class EnginePaths(
+    val dataDir: File,
+    val workspaceDir: File,
+    val sessionsDir: File,
+    val osName: String,
+)
+
+object ChatEngineFactory {
+    fun create(paths: EnginePaths, settingsStore: SettingsStore, parentScope: CoroutineScope): ChatEngine
+}
+
+/** 桌面端设置持久化：java.util.prefs，键名与 Android DataStore 对齐（见 §3.4）。 */
+class PreferencesSettingsStore(
+    node: Preferences = Preferences.userRoot().node("com/mini/pi/settings"),
+) : SettingsStore
+```
+
+约束：`ChatEngineImpl`、`SessionRepository` 保持 `internal`；`Window`/AWT/Swing 不得出现在 `:shared`。
+
+#### `:ui` — `com.mini.pi.ui`
+
+```kotlin
+package com.mini.pi.ui
+
+/** 根组件：内部提供 MiniPiTheme、ViewModel 与路由（Chat/Settings），无平台依赖。 */
+@Composable
+fun MiniPiApp(engine: ChatEngine, modifier: Modifier = Modifier)
+
+package com.mini.pi.ui.theme
+
+@Composable
+fun MiniPiTheme(themeMode: ThemeMode = ThemeMode.DARK, content: @Composable () -> Unit)
+
+data class MiniPiColorTokens(
+    val background: Color, val surface: Color, val surfaceElevated: Color,
+    val surfaceMuted: Color, val border: Color, val borderStrong: Color,
+    val textPrimary: Color, val textSecondary: Color, val textDisabled: Color,
+    val accent: Color, val accentInk: Color, val accentMuted: Color,
+    val info: Color, val warning: Color, val error: Color, val onError: Color,
+    val scrim: Color, val isDark: Boolean,
+)
+val LocalMiniPiColors: ProvidableCompositionLocal<MiniPiColorTokens>
+object MiniPiSpacing { /* xs=4, sm=8, md=12, lg=16, xl=24, xxl=32, xxxl=48 (dp) */ }
+object MiniPiShapes  { /* sm=6, md=10, lg=14, xl=20 (dp), full=50% */ }
+
+package com.mini.pi.ui.chat
+
+data class ChatUiState(   // 字段与 v1 完全一致，仅换包
+    val initialized: Boolean = false,
+    val isConfigured: Boolean = false,
+    val messages: List<ChatMessage> = emptyList(),
+    val streamingMessage: ChatMessage? = null,
+    val isStreaming: Boolean = false,
+    val pendingToolCalls: Set<String> = emptySet(),
+    val liveTools: List<ToolExecutionUi> = emptyList(),
+    val input: String = "",
+    val error: ChatError? = null,
+    val confirmations: List<ConfirmationRequest> = emptyList(),
+    val sessions: List<SessionSummary> = emptyList(),
+    val settings: AppSettings = AppSettings(),
+    val contextTokens: Int = 0,
+    val totalCostUsd: Double = 0.0,
+    val turnCount: Int = 0,
+) {
+    val currentConfirmation: ConfirmationRequest?
+    val canSend: Boolean
+}
+
+class ChatViewModel(engine: ChatEngine) : ViewModel() { /* 行为同 v1 */ }
+```
+
+约束：
+- `MiniPiApp` 通过 `LocalViewModelStoreOwner` 取 owner（Android 为 Activity 提供的 owner；桌面为组件内 `remember` 的 fallback owner），不得引入 `androidx.activity` 依赖。
+- `:ui` 不得依赖 `:app`，不得出现 Android-only API（`LocalContext`、`DataStore`、`Intent` 等）。
+- 所有颜色/字号/间距只能来自 theme tokens；组件内禁止硬编码色值（`Color(0x...)` 仅出现在 `theme/`）。
+
+#### `:desktop` — `com.mini.pi.desktop`
+
+```kotlin
+fun main()   // 入口模块内部实现自由；对外仅交付 exe 行为
+```
+
+#### `:app`
+
+- `MainActivity.onCreate` → `setContent { MiniPiApp(container.engine) }`；`AppContainer` 改为调用 `ChatEngineFactory.create(EnginePaths(...), DataStoreSettingsStore, scope)`。
+- `@Composable fun MiniPiApp(...)` 调用点签名不得改动。
+
+### 2.3 依赖版本锁定（工具链 spike 未通过时可降级，须在 PR/DECISIONS 记录证据）
+
+| 组件 | 版本 | 说明 |
+|---|---|---|
+| Kotlin | 2.2.10 | 不变；兼容 CMP 1.10.x（JVM 平台最低 Kotlin 2.1） |
+| Compose Multiplatform | 1.10.3 | 备选 1.9.3（Kotlin 要求更低，Gradle 9 兼容性需实测） |
+| JetBrains lifecycle KMP | 2.9.6 | `lifecycle-viewmodel-compose` + `lifecycle-runtime-compose` |
+| AGP / Gradle / JDK(Gradle) | 9.5.3 / 9.6.0 / 25 | 不变 |
+| Desktop 打包 JDK | 21（`jpackage` 所在） | `C:\Users\caizhixing\.gradle\jdks\eclipse_adoptium-21-amd64-windows.2`，通过 `MINIPI_JDK_HOME` 或 `compose.desktop.application.javaHome` 注入 |
+| Android Compose BOM | 2026.02.01 | `:app` 保持；`:ui` Android 变体由 CMP 解析，Gradle 取高版本 |
+
+## 3. 功能需求
+
+### 3.1 KMP / 架构
+
+- FR-1 模块拆分与依赖方向：`:app → :ui → :shared → :core`，`:desktop → :ui, :shared, :core`；不得反向依赖，无循环依赖。
+- FR-2 `:ui` 同时编译 `androidTarget` 与 `jvm`；桌面端与 Android 共用同一套 Composable 与 `ChatViewModel`。
+- FR-3 `:shared` 可在 JVM 单测中直接构造引擎（provider/shell 用 fake），无 Android 类加载。
+
+### 3.2 Windows 桌面端
+
+- FR-4 桌面窗口：标题 `MiniPi`，默认 `1280×820dp`，最小 `960×600dp`，窗口尺寸/位置不持久化（非目标）。
+- FR-5 桌面数据目录：`%APPDATA%\MiniPi\`（无 `APPDATA` 时 `~/.mini-pi/`），下含 `workspace/` 与 `sessions/`；设置经 `PreferencesSettingsStore` 存 `HKCU\Software\JavaSoft\Prefs\com\mini\pi\settings`。
+- FR-6 桌面端功能与 Android 等价：发送/中断/steer（若 v1 UI 支持）、新会话、打开历史会话、刷新会话、确认弹窗、设置读写、紧凑压缩入口（`ChatEngine.compact` 若 v1 UI 暴露则保留）、错误与成本/上下文/turn 展示。
+- FR-7 关闭窗口时 `engine.close()` 后退出进程；无残留子进程（Shell 用 `JvmShell.killAll`）。
+- FR-8 打包：`.\gradlew.bat :desktop:createDistributable --offline`（注入 JDK21）产出
+  `desktop/build/compose/binaries/main/app/MiniPi/MiniPi.exe`，并附 `zip` 任务打包为
+  `E:\demo\agents_demo\artifacts\MiniPi-windows-x64-<version>.zip`（产物不入 git）。
+- FR-9 双击 exe 可在无 JDK 的 Windows 10/11 x64 启动（jar 内嵌 `jpackage` runtime）；启动后 3s 内出现主窗口。
+
+### 3.3 视觉重设计（详见 `docs/design/ui-spec.md`，该文档与本节同为验收依据）
+
+- FR-10 深色默认主题 `ThemeMode.DARK`；设置页可切 `DARK/LIGHT/SYSTEM`；第一版 Android 用户升级后默认变为深色（v1 跟随系统），该行为变更记录 DECISIONS。
+- FR-11 语义 token 体系：所有界面只用 §2.2 `MiniPiColorTokens` + `MaterialTheme` 语义色；深浅两套 token 均通过对比度检查（正文 ≥4.5:1，非文本控件/边框 ≥3:1）。
+- FR-12 排版：Inter（随包内嵌 OFL 字体，Regular/Medium/SemiBold/Bold），工具输出用等宽（JetBrains Mono 或 `FontFamily.Monospace` 回退）。
+- FR-13 响应式布局：
+  - 宽度 ≥1024dp（桌面默认）：左侧 280dp 会话侧栏（可折叠）+ 主区；消息阅读列最大 880dp 居中。
+  - 宽度 600–1023dp：无固定侧栏，会话列表走弹层。
+  - 宽度 <600dp（手机）：顶栏 + 消息流 + 底部输入框，会话列表为底部弹层（v1 交互）。
+- FR-14 组件覆盖：顶栏、消息气泡（用户/助手/工具行）、流式光标、工具执行卡片（pending/success/error 三态 + 等宽输出折叠）、输入框（多行、自适应高度、发送/停止按钮）、错误横幅、确认弹窗（危险操作样式、默认焦点在取消）、会话列表（标题/时间/当前高亮）、设置页（分组表单 + 主题选择 + 校验错误）、状态栏（上下文 tokens/成本/轮次/模型名）。
+- FR-15 交互：桌面 hover/pressed/focus 可见；Enter 发送 / Shift+Enter 换行 / Esc 中断流式输出；键盘 Tab 顺序与可视顺序一致；触控目标 Android ≥48dp。
+- FR-16 空态/首启：未配置 API Key → 引导进设置（v1 行为）；空会话 → 简短欢迎文案 + 操作提示。
+
+### 3.4 设置持久化契约
+
+- Android DataStore 既有键**保持不变**（`base_url`、`api_key`、`model`、…、`read_only_mode`），新增 `theme_mode`（字符串：`DARK`/`LIGHT`/`SYSTEM`，缺省/非法 → `DARK`）。
+- 桌面 Preferences 使用同名键；`api_key` 明文（沿用 DECISIONS D4 的隐私边界：不写日志、不进会话文件）。
+- 升级兼容：旧版本设置加载后 `themeMode=DARK`；不得丢失 `apiKey`。
+
+### 3.5 打包与构建
+
+- FR-17 新增模块构建任务：`:shared:test`、`:ui:compileKotlinJvm`、`:desktop:compileKotlin`、`:desktop:createDistributable`。
+- FR-18 全仓库先 `--offline`；仅缓存缺失时联网重跑同一任务一次（AGENTS 规则）。
+- FR-19 Gradle 配置缓存开启状态下以上任务必须可执行（`org.gradle.configuration-cache=true` 不能因新插件报错；若 CMP 插件不兼容需记录并说明关闭范围）。
+
+## 4. 非功能需求
+
+- NFR-1 代码规范沿用 `AGENTS.md`：不用 `!!`、不拿 `Any` 作业务类型、只用 coroutine；单文件 ≤400 行、单函数 ≤60 行；注释默认零注释。
+- NFR-2 验证分级（沿用 A/B/C）：新增/修改 Kotlin 代码一律 B 级编译；`:core` 测试保持 147 通过；`:shared` 纯域 100% 行覆盖、状态/数据层 ≥90%（jacoco，脚本可置于仓库外）。
+- NFR-3 测试迁移：v1 的 38 个 app 测试按归属迁入 `:shared`/`:ui`，不得净删除断言；`:app` 保留 DataStore/启动相关测试。
+- NFR-4 日志与隐私：新代码不打印 API Key、文件内容、会话正文（沿用 v1 边界）。
+- NFR-5 可访问性：按 `docs/design/ui-spec.md` §7 checklist 交付（深浅对比、焦点、语义标签、减少动效）。
+- NFR-6 性能：桌面冷启动到窗口可见 ≤3s（本机实测记录）；UI 不引入明显卡顿（消息列表 LazyColumn、长工具输出折叠）。
+
+## 5. 验收标准（集成门禁 G1–G8）
+
+在干净 worktree 的 `main` 上执行（lead 最终验收）：
+
+| 编号 | 命令 | 通过条件 |
+|---|---|---|
+| G1 | `.\gradlew.bat :core:jvmTest --offline --console=plain` | 147 tests 全绿 |
+| G2 | `.\gradlew.bat :shared:test --offline --console=plain` | 全绿，纯域行覆盖 100% / 状态层 ≥90%（附 jacoco 报告） |
+| G3 | `.\gradlew.bat :ui:jvmTest --offline --console=plain` | 全绿（含 Compose UI 冒烟 + ChatViewModel/ChatUiState 测试） |
+| G4 | `.\gradlew.bat :app:testDebugUnitTest :app:assembleDebug --offline --console=plain` | 全绿，APK 产出 |
+| G5 | `$env:MINIPI_JDK_HOME=<JDK21>; .\gradlew.bat :desktop:createDistributable --offline --console=plain` | 产出 `MiniPi.exe`，目录结构完整 |
+| G6 | 启动 `MiniPi.exe`（PowerShell `Start-Process`），3s 内进程存活且主窗口出现（截图证据），`Stop-Process` 后无残留子进程 | 通过；截图存档 |
+| G7 | 手动/自动 UI 冒烟：深浅主题切换、未配置引导、发送后流式渲染（可用 fake/local server 或真实 key 由 lead 决定）、工具卡片三态、确认弹窗、会话切换 | 通过；`docs/prd` 附录记录未覆盖路径 |
+| G8 | `:app:assembleDebug` 无新增 warning 级 NewApi 泄漏；`:ui`/`:shared` 无 Android API 串味（Reviewer 静态检查） | 通过 |
+
+## 6. 风险与回退
+
+1. **CMP 1.10.3 与 Gradle 9.6 / Kotlin 2.2.10 不兼容** → spike 先验证；失败降级 CMP 1.9.3 并记录；再失败允许升 Kotlin 到 2.2.20（须记录并重跑 core 测试）。
+2. **jpackage 不可用（Gradle 跑在 JDK25）** → 通过 `MINIPI_JDK_HOME` 注入 JDK21 到 `compose.desktop.application.javaHome`；仍失败则用 `-Dorg.gradle.java.home=<JDK21>` 跑打包任务并在 README 写明。
+3. **Compose Desktop 在无显示环境不可测** → 本机为 Windows 有桌面，可用截图验证；CI 不要求。
+4. **Android/桌面 Compose 版本冲突（BOM vs CMP）** → 以 Gradle 解析结果为准，必要时 `:app` 改用 `:ui` 传递的 Compose 版本，记录决策。
+5. **UI 重设计被行为回归** → 每个 issue 的验收必须含"行为等价清单"；`:app` 测试 + 手动冒烟双保险。
+6. **多 agent 写冲突** → 每个 issue 声明 write scopes；模块边界即写边界（见 §8）。
+
+## 7. 范围外
+
+- 见 §1.2；另外 PRD 未覆盖的产品决策（如新增交互、快捷键集合超出 FR-15）默认不做，需先更新本文件。
+
+## 8. 里程碑、issue 拆分与依赖
+
+里程碑：`v2 · KMP + Windows + UI 重设计`。
+
+| # | 标题 | 依赖 | write scopes（仓库相对 `mini_pi/`） | 验证 |
+|---|---|---|---|---|
+| 1 | chore(build): KMP 骨架、CMP 工具链 spike 与设计基座 | 无 | `settings.gradle.kts`、`build.gradle.kts`、`gradle/libs.versions.toml`、`shared/**`、`ui/**`、`desktop/**`、`docs/design/**` | G5 早期冒烟（hello exe）+ `:ui:compileKotlinJvm` |
+| 2 | feat(shared): 迁入 v1 域层 + EngineFactory/PreferencesSettingsStore + app 改接 | #1 | `shared/**`、`app/src/main/java/com/mini/pi/{AppContainer,MiniPiApplication}.kt`、`app/src/test/**`（domain 测试迁出） | G2 |
+| 3 | feat(ui): 共享 UI 重设计（theme/聊天/设置/会话/确认/响应式） | #1（API 冻结在 #1 已就位） | `ui/**`、`docs/design/**`（token 落地偏差回写） | G3 + 视觉自查 |
+| 4 | feat(desktop): Windows 桌面宿主与便携打包 | #2,#3 | `desktop/**`、`docs/usage-windows.md` | G5/G6 |
+| 5 | refactor(app): Android 薄壳化与 v1 回归 | #2,#3 | `app/**`（除 #2 已改文件）、`README.md`(Android 段) | G4 |
+| 6 | test+docs: 集成门禁、覆盖率、DECISIONS/README、产物归档 | #4,#5 | `DECISIONS.md`、`README.md`、`AGENTS.md`、`docs/**` | G1–G8 全量 |
+
+并发：wave1={#1}，wave2={#2,#3}，wave3={#4,#5}，wave4={#6}。每个 issue 使用 `feat/issue-<N>` 分支与 `.worktrees/wt-issue-<N>`；PR body `Relates to #N` + 署名块。
+
+## 9. 决策清单（PRD 外决策，需用户确认或后续记录 DECISIONS）
+
+| ID | 决策 | 理由 |
+|---|---|---|
+| D-v2-1 | `:shared` 保持纯 JVM 而非 KMP | 域层依赖 `java.io.File`/进程/JSONL；`:core` 已 KMP，`:ui` 才是跨平台层；避免 expect/actual 复杂度。 |
+| D-v2-2 | CMP 1.10.3 + Kotlin 2.2.10 不变 | 避免动 Kotlin 影响 v1 内核；1.10.x JVM 最低 Kotlin 2.1。 |
+| D-v2-3 | 主题默认 DARK（v1 跟随系统） | 开发者工具定位 + 设计要求；用户可切回 SYSTEM。 |
+| D-v2-4 | 移除 Android 动态取色（dynamicColor） | 品牌 token 体系统一跨端；动态取色破坏设计一致性。 |
+| D-v2-5 | Windows 仅便携 app-image，不做 MSI | 无 WiX；便携版满足"双击可用"。 |
+| D-v2-6 | 桌面数据放 `%APPDATA%\MiniPi`（非工作区目录） | 与"工作区=用户项目目录"解耦；v1 Android 用 filesDir。 |
+| D-v2-7 | 主题切换写入 `AppSettings.themeMode` 并持久化 | 两平台一致；新增键向后兼容。 |
+| D-v2-8 | 三角色（lead/worker/reviewer）均 `ss/deepseek-flash[1m]` | 客户端仅此一条路由；用户已确认；同家族违例记录 DECISIONS，Reviewer 额外加自检项降低同源偏差。 |
+| D-v2-9 | 桌面快捷键集合固定为 Enter/Shift+Enter/Esc | 非目标不扩展；后续可迭代。 |
+
+## 10. 与 v1 行为等价的验收清单（Android）
+
+- 首次启动未配置 → 自动进入设置页；保存合法配置 → 回聊天页。
+- 旧设置/会话文件可直接读取，无迁移崩溃；升级后默认深色。
+- 发送、流式渲染、工具卡片、确认弹窗（拒绝/允许一次等 v1 决策）、中断、新会话、打开历史会话、错误横幅、成本/上下文/turn 展示行为不变。
+- 旋转屏幕不丢失进行中的输出（`ViewModel`/engine 存活语义与 v1 一致）。
