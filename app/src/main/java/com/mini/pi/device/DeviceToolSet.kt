@@ -60,9 +60,9 @@ object DeviceToolSet {
 }
 
 /**
- * 默认能力来源：`CapabilityProbe` 在 main 上已被删除，恢复由 V3-06 rework 负责（PR #47 B1），
- * 本单不依赖它，也不假装探测到了能力——除 [Capability.WORKSPACE] 外一律如实报告 MISSING，
- * 等 V3-02 注入真实来源后由 [DeviceToolSetFactory] 换掉。
+ * 未接真实探测的兜底能力来源：App 进程由 AppContainer 注入 [CapabilityRegistryView]，
+ * 直接构造 [DeviceToolSet] 的入口仍用它——除 [Capability.WORKSPACE] 外一律如实报告 MISSING，
+ * 避免把“没探测”冒充成“已授权”。
  */
 object UnprobedCapabilities : CapabilityView {
     override fun stateOf(capability: Capability): CapabilityState? = when (capability) {
