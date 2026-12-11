@@ -14,6 +14,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 /**
  * 本地 shell：Windows 走 cmd /c，Unix / Android 走 sh -c。
  *
+ * cwd 以构造参数 [workingDirectory] 为基准解析：空串或 "." 表示工作目录本身，
+ * 相对路径拼在其后，绝对路径原样使用；目标目录不存在时自动创建。
+ *
  * 只用 Android API 24 可用的 Process 方法（exitValue/destroy/waitFor），
  * 不用 Java 9 的 ProcessHandle / destroyForcibly / waitFor(timeout)，
  * 这些在低版本 Android 上会 NoSuchMethodError。
@@ -36,7 +39,7 @@ class JvmShell(private val workingDirectory: String) : Shell {
             val startedAt = System.currentTimeMillis()
             val process = try {
                 ProcessBuilder(shellCommand + command)
-                    .directory(File(cwd).also { it.mkdirs() })
+                    .directory(resolveDirectory(cwd))
                     .start()
             } catch (error: Exception) {
                 return@withContext ShellResult(
@@ -73,6 +76,17 @@ class JvmShell(private val workingDirectory: String) : Shell {
                 synchronized(running) { running -= process }
             }
         }
+
+    private fun resolveDirectory(cwd: String): File {
+        val base = File(workingDirectory).absoluteFile
+        val target = when {
+            cwd.isBlank() || cwd == "." -> base
+            File(cwd).isAbsolute -> File(cwd)
+            else -> File(base, cwd)
+        }
+        target.mkdirs()
+        return target
+    }
 
     override fun killAll() {
         val snapshot = synchronized(running) { running.toList() }
