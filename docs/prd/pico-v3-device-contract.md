@@ -165,19 +165,19 @@ object DeviceIntents {
 
 ### V3-01 能力模型 + DeviceSettings + ToolGateProvider
 
-- [ ] `Capability` 含 10 个枚举值；`CapabilityState` 能表达 `Granted=true, Effective=false` —— `CapabilityStateTest.effectiveCanDifferFromGranted`
-- [ ] `DeviceSettings` 默认 `maxTaskSteps=40`、`maxTaskDurationMs=600000`、`confirmationTimeoutMs=60000`、默认关键词集非空 —— `DeviceSettingsTest.defaults`
-- [ ] `ToolGateProvider` 可被 `ConfirmationBroker` 实现；`gateFor("write")` 返回同一 broker 的 gate —— `ToolGateProviderTest.brokerImplementsGate`
-- [ ] `ChatEngineFactory.create` 不传新参数时仍注册 `read/write/edit/bash/ls` —— `ChatEngineFactoryTest.defaultToolsUnchanged`
-- [ ] 传入 `toolFactory` 时注册自定义工具，且 `bash/edit` 不再出现 —— `ChatEngineFactoryTest.customToolFactoryReplacesDefaults`
-- [ ] 传入 `workspace`/`shell` 时工厂使用注入实现，不再构造 `JvmWorkspace` —— `ChatEngineFactoryTest.usesInjectedWorkspace`
+- [x] `Capability` 含 10 个枚举值；`CapabilityState` 能表达 `Granted=true, Effective=false` —— `CapabilityStateTest.effectiveCanDifferFromGranted`
+- [x] `DeviceSettings` 默认 `maxTaskSteps=40`、`maxTaskDurationMs=600000`、`confirmationTimeoutMs=60000`、默认关键词集非空 —— `DeviceSettingsTest.defaults`
+- [x] `ToolGateProvider` 可被 `ConfirmationBroker` 实现；`gateFor("write")` 返回同一 broker 的 gate —— `ToolGateProviderTest.brokerImplementsGate`
+- [x] `ChatEngineFactory.create` 不传新参数时仍注册 `read/write/edit/bash/ls` —— `ChatEngineFactoryTest.defaultToolsUnchanged`
+- [x] 传入 `toolFactory` 时注册自定义工具，且 `bash/edit` 不再出现 —— `ChatEngineFactoryTest.customToolFactoryReplacesDefaults`
+- [x] 传入 `workspace`/`shell` 时工厂使用注入实现，不再构造 `JvmWorkspace` —— `ChatEngineFactoryTest.usesInjectedWorkspace`
 
 ### V3-06 无障碍 Service + 连接状态
 
-- [ ] Service 在 Manifest 声明 `BIND_ACCESSIBILITY_SERVICE`，配置 XML 含 `canRetrieveWindowContent=true`；未开启时 `effective=false` —— `AccessibilityCapabilityProbeTest.offWhenServiceDisabled`
-- [ ] `onServiceConnected` 后探针返回 `ACCESSIBILITY_OBSERVE`/`ACCESSIBILITY_ACT` 的 `effective=true` —— `AccessibilityCapabilityProbeTest.onWhenConnected`
-- [ ] `onInterrupt`/`onDestroy` 后回到 `effective=false` —— `AccessibilityCapabilityProbeTest.offAfterInterrupt`
-- [ ] 「读取当前屏幕节点数」测试能返回 `rootInActiveWindow` 的节点数，空树返回 0 而非崩溃 —— `AccessibilityTreeProbeTest.nodeCount`
+- [x] Service 在 Manifest 声明 `BIND_ACCESSIBILITY_SERVICE`，配置 XML 含 `canRetrieveWindowContent=true`；未开启时 `effective=false` —— `AccessibilityCapabilityProbeTest.offWhenServiceDisabled`
+- [x] `onServiceConnected` 后探针返回 `ACCESSIBILITY_OBSERVE`/`ACCESSIBILITY_ACT` 的 `effective=true` —— `AccessibilityCapabilityProbeTest.onWhenConnected`
+- [x] `onInterrupt`/`onDestroy` 后回到 `effective=false` —— `AccessibilityCapabilityProbeTest.offAfterInterrupt`
+- [x] 「读取当前屏幕节点数」测试能返回 `rootInActiveWindow` 的节点数，空树返回 0 而非崩溃 —— `AccessibilityTreeProbeTest.nodeCount`
 
 ### V3-10 DeviceToolSet + DevicePrompt + 工厂接线
 
