@@ -153,3 +153,70 @@
 - 选定：`SessionModels.kt` 改为 `?: 0`，与 appender 语义对齐；由 `SessionProjectionTest`（6 用例）覆盖，含「首条保留 id
   缺失时保留全部历史」。
 - 被否：改为抛错（历史会话文件容错优先）；只改 appender（投影路径仍是丢数据）。
+
+## D17 v2 工具链组合：CMP 1.10.3 + Kotlin 2.2.10 + Gradle 9.6
+
+- 日期：2026-12-11
+- 背景：issue #22 需验证 Compose Multiplatform（androidTarget + jvm）与 Compose Desktop 打包在本仓库
+  AGP 9.5.3 / Kotlin 2.2.10 / Gradle 9.6.0 / JDK 25 组合下可用。
+- 选定：沿用 PRD D-v2-2 的 CMP 1.10.3。证据：`:ui:compileKotlinJvm`、`:desktop:compileKotlin`、
+  `:desktop:createDistributable`（AppImage）全部通过，打包产物 `MiniPi.exe` 可启动并渲染深色主题窗口。
+- 被否：回退 CMP 1.9.3（未触发，无需降级）。
+
+## D18 `:ui` 的 Android target 用 `com.android.kotlin.multiplatform.library`
+
+- 日期：2026-12-11
+- 背景：AGP 9.5.3 起 `com.android.library` 与 `org.jetbrains.kotlin.multiplatform` 不再兼容（报错要求
+  AGP 9.0+ 使用 KMP Android 插件）。
+- 选定：`ui/build.gradle.kts` 应用插件 `com.android.kotlin.multiplatform.library`，在 `kotlin {}` 内用
+  `androidLibrary { namespace/compileSdk/minSdk/jvmTarget }` 配置（compileSdk 37 / minSdk 24，与 `:app` 对齐）。
+- 被否：在 gradle.properties 关 `android.builtInKotlin`/`android.newDsl`（全局开关会影响 `:app`，`:app` 依赖
+  AGP 内置 Kotlin 编译）。
+
+## D19 jpackage 用 JDK 21，经 `MINIPI_JDK_HOME` 注入
+
+- 日期：2026-12-11
+- 背景：Gradle/JDK 25 运行构建，但 `createDistributable` 的 jpackage 需要 JDK 21（本机
+  `C:\Users\caizhixing\.gradle\jdks\eclipse_adoptium-21-amd64-windows.2`）。
+- 选定：`desktop/build.gradle.kts` 读环境变量 `MINIPI_JDK_HOME` 赋给
+  `compose.desktop.application.javaHome`；未设置时回退 Gradle 当前 JDK。CI/本地只需导出该变量。
+- 被否：把 JDK21 路径硬编码进构建脚本（不可移植）；改用 Gradle toolchain 自动探测（jpackage 需完整 JDK，
+  且不能依赖自动下载）。
+
+## D20 依赖版本内联，不改 `gradle/libs.versions.toml`
+
+- 日期：2026-12-11
+- 背景：issue #22 禁止修改 `gradle/libs.versions.toml`，但需要新增 CMP/Compose 插件与 lifecycle 依赖。
+- 选定：插件版本写在 `settings.gradle.kts` 的 `pluginManagement.plugins`，库版本（
+  `org.jetbrains.androidx.lifecycle:*:2.9.6`）内联在 `ui/build.gradle.kts`；coroutines 复用 toml 既有 alias。
+- 被否：把新版本加进 toml（违反 issue write scope）。待后续 issue 统一收敛进 version catalog。
+
+## D21 关闭 compose 插件的 WiX 下载任务（AppImage 不需要）
+
+- 日期：2026-12-11
+- 背景：compose 插件在 Windows 上为所有 jpackage 任务挂 `downloadWix`/`unzipWix`（`createDistributable`
+  也依赖），其内置 Download task 在 Gradle 9.6 下执行期调用 `Task.project`，与仓库开启的
+  `org.gradle.configuration-cache=true` 冲突，且离线不可用；v2 只打 AppImage，jpackage app-image 不使用 WiX。
+- 选定：`gradle.properties` 设 `compose.desktop.application.downloadWix=false` 跳过插件 WiX 任务；
+  `desktop/build.gradle.kts` 自建空目录任务 `prepareWixToolsetDir` 并显式设置
+  `AbstractJPackageTask.wixToolsetDir`，满足属性校验。结果：离线 `createDistributable` 通过且配置缓存正常存储。
+- 被否：`--no-configuration-cache` 跑打包（降低配置缓存收益，且不在统一验收命令内）；保留 WiX 下载
+  （离线必失败）。若后续要打 MSI/EXE，需移除该属性并恢复 WiX 安装目录。
+
+## D22 `SYSTEM` 主题在桌面兜底 DARK
+
+- 日期：2026-12-11
+- 背景：`:ui` 的 `MiniPiTheme` 支持 DARK/LIGHT/SYSTEM；Android 可用 `isSystemInDarkTheme()`，JVM 桌面目标
+  无对应的跨平台系统主题 API。
+- 选定：`SystemTheme.kt` 用 expect/actual：androidMain actual 返回 `isSystemInDarkTheme()`，jvmMain actual
+  返回 `null`，`MiniPiTheme` 在 SYSTEM 且无系统值时回退 `MiniPiColorTokens.Dark`（与桌面默认深色一致）。
+- 被否：在 `:ui` 里查 AWT/系统属性（`:ui` 公共代码不得串 AWT，且桌面无可靠深色模式探测）。
+
+## D23 `:shared` 保持纯 Kotlin/JVM，编译任务名是 `:shared:compileKotlin`
+
+- 日期：2026-12-11
+- 背景：issue #22 验收命令写 `:shared:compileKotlinJvm`，但 PRD D-v2-1 明确 `:shared` 是纯 JVM 模块
+  （`kotlin("jvm")`），且 PRD FR-17 只要求 `:shared:test`。
+- 选定：按 PRD 用 `kotlin("jvm")`，验收时以 `:shared:compileKotlin` 替代；`:shared:test`、`:ui:jvmTest`
+  空源集 NO-SOURCE 通过。
+- 被否：为凑任务名把 `:shared` 改成 KMP jvm target（增加 expect/actual 复杂度且与 PRD 决策冲突）。
