@@ -22,7 +22,9 @@ import com.mini.pi.ui.chat.ChatActions
 import com.mini.pi.ui.chat.ChatScreen
 import com.mini.pi.ui.chat.ChatUiState
 import com.mini.pi.ui.common.ConfirmationOverlay
+import com.mini.pi.ui.platform.BackAction
 import com.mini.pi.ui.platform.PlatformBackHandler
+import com.mini.pi.ui.platform.backAction
 import com.mini.pi.ui.platform.currentEpochMillis
 import com.mini.pi.ui.session.SessionDrawerOverlay
 import com.mini.pi.ui.session.SessionListPanel
@@ -59,10 +61,19 @@ internal fun MiniPiAppContent(
             },
         )
     }
-    PlatformBackHandler(
-        enabled = drawerOpen || route == AppRoute.SETTINGS,
-    ) {
-        if (drawerOpen) drawerOpen = false else route = AppRoute.CHAT
+    val back = backAction(
+        confirmationVisible = state.currentConfirmation != null,
+        drawerOpen = drawerOpen,
+        onSettings = route == AppRoute.SETTINGS,
+        isConfigured = state.isConfigured,
+    )
+    PlatformBackHandler(enabled = back != BackAction.EXIT_APP) {
+        when (back) {
+            BackAction.SWALLOW -> Unit
+            BackAction.CLOSE_DRAWER -> drawerOpen = false
+            BackAction.BACK_TO_CHAT -> route = AppRoute.CHAT
+            BackAction.EXIT_APP -> Unit
+        }
     }
     Box(modifier.fillMaxSize()) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
