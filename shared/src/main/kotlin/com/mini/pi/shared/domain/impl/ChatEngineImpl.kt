@@ -307,5 +307,3 @@ private fun AppSettings.toAgentConfig(): AgentConfig = AgentConfig(
     maxTurns = maxTurns,
     requestTimeoutMs = requestTimeoutMs,
 )
-
-
