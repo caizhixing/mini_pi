@@ -4,7 +4,10 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.mutablePreferencesOf
+import androidx.datastore.preferences.core.stringPreferencesKey
 import com.mini.pi.shared.domain.AppSettings
+import com.mini.pi.shared.domain.SettingsKeys
 import com.mini.pi.shared.domain.ThemeMode
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
@@ -52,6 +55,33 @@ class DataStoreSettingsStoreTest {
     }
 
     @Test
+    fun v1PreferencesWithoutThemeModeUpgradeToDark() = runTest {
+        val v1Preferences = mutablePreferencesOf(
+            stringPreferencesKey(SettingsKeys.API_KEY) to "v1-key",
+            stringPreferencesKey(SettingsKeys.MODEL) to "v1-model",
+        )
+        val store = DataStoreSettingsStore(FakePreferencesDataStore(v1Preferences))
+
+        store.load()
+
+        assertEquals("v1-key", store.settings.value.apiKey)
+        assertEquals("v1-model", store.settings.value.model)
+        assertEquals(ThemeMode.DARK, store.settings.value.themeMode)
+    }
+
+    @Test
+    fun invalidThemeModeFallsBackToDark() = runTest {
+        val preferences = mutablePreferencesOf(
+            stringPreferencesKey(SettingsKeys.THEME_MODE) to "PURPLE",
+        )
+        val store = DataStoreSettingsStore(FakePreferencesDataStore(preferences))
+
+        store.load()
+
+        assertEquals(ThemeMode.DARK, store.settings.value.themeMode)
+    }
+
+    @Test
     fun realDataStoreSettingsStorePersistsToPreferencesFile() = runTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         try {
@@ -74,8 +104,10 @@ class DataStoreSettingsStoreTest {
     }
 }
 
-private class FakePreferencesDataStore : DataStore<Preferences> {
-    private val current = MutableStateFlow<Preferences>(emptyPreferences())
+private class FakePreferencesDataStore(
+    initial: Preferences = emptyPreferences(),
+) : DataStore<Preferences> {
+    private val current = MutableStateFlow(initial)
     override val data: Flow<Preferences> = current
 
     override suspend fun updateData(transform: suspend (Preferences) -> Preferences): Preferences {
