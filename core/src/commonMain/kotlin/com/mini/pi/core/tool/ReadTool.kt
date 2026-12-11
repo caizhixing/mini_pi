@@ -1,9 +1,11 @@
 package com.mini.pi.core.tool
 
+import com.mini.pi.core.PathCheck
 import com.mini.pi.core.ToolCall
 import com.mini.pi.core.ToolResult
 import com.mini.pi.core.ToolSpec
 import com.mini.pi.core.Workspace
+import kotlinx.serialization.json.JsonObject
 
 /**
  * 读取文件。默认最多 2000 行，超过则截断并提示剩余行数；
@@ -28,8 +30,44 @@ class ReadTool(private val workspace: Workspace) : AgentTool {
         """.trimIndent(),
     )
 
-    override suspend fun execute(call: ToolCall): ToolResult {
-        // STUB: 由 tools 任务实现。
-        return ToolResult(call.id, call.name, "read 工具尚未实现", isError = true)
+    override suspend fun execute(call: ToolCall): ToolResult = guardedToolCall(call) {
+        val args = toolArgs(call)
+            ?: return@guardedToolCall toolResult(call, "工具参数不是合法 JSON 对象", isError = true)
+        val path = args.stringArg("path")
+            ?: return@guardedToolCall toolResult(call, "缺少必填参数 path", isError = true)
+        when (val check = workspace.resolvePath(path)) {
+            is PathCheck.Denied -> deniedPath(call, check)
+            is PathCheck.Allowed -> readLines(call, path, args)
+        }
+    }
+
+    private suspend fun readLines(call: ToolCall, path: String, args: JsonObject): ToolResult {
+        val lines = splitLines(workspace.readText(path))
+        if (lines.isEmpty()) return toolResult(call, "")
+        val offset = (args.intArg("offset") ?: 1).coerceAtLeast(1)
+        val limit = (args.intArg("limit") ?: MAX_LINES).coerceIn(1, MAX_LINES)
+        if (offset > lines.size) {
+            return toolResult(
+                call,
+                "offset 越界：要求从第 $offset 行开始，但文件只有 ${lines.size} 行",
+                isError = true,
+            )
+        }
+        val start = offset - 1
+        val endExclusive = minOf(start + limit, lines.size)
+        val body = lines.subList(start, endExclusive).joinToString("\n")
+        val remaining = lines.size - endExclusive
+        if (remaining == 0) return toolResult(call, body)
+        return toolResult(call, body + "\n\n[还有 $remaining 行未读取，可用 offset=${endExclusive + 1} 继续读取]")
+    }
+
+    private fun splitLines(text: String): List<String> {
+        if (text.isEmpty()) return emptyList()
+        val lines = text.split('\n').map { it.removeSuffix("\r") }
+        return if (lines.last().isEmpty()) lines.dropLast(1) else lines
+    }
+
+    private companion object {
+        const val MAX_LINES = 2000
     }
 }
