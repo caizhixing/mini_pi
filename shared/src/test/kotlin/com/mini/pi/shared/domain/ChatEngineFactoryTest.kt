@@ -12,6 +12,7 @@ import com.mini.pi.core.ToolSpec
 import com.mini.pi.core.Workspace
 import com.mini.pi.core.platform.JvmWorkspace
 import com.mini.pi.core.tool.AgentTool
+import com.mini.pi.core.tool.DefaultTools
 import com.mini.pi.shared.domain.impl.FakeShell
 import com.mini.pi.shared.domain.impl.FakeSettingsStore
 import com.mini.pi.shared.domain.impl.configuredSettings
@@ -139,6 +140,16 @@ class ChatEngineFactoryTest {
         assertEquals(1, shell.killAllCalls)
     }
 
+    @Test
+    fun defaultToolsUnchanged() = runTest {
+        val names = DefaultTools.create(JvmWorkspace(temp.newFolder("tools")), FakeShell(), AlwaysAllow)
+            .map { it.spec.name }
+
+        assertEquals(listOf("read", "write", "edit", "bash", "ls"), names)
+        assertTrue(names.contains("bash"))
+        assertTrue(names.contains("edit"))
+        assertFalse(names.contains("device_capabilities"))
+    }
     private fun systemPromptOf(engine: ChatEngine): String =
         engine.state.value.messages.first { it.role == MessageRole.SYSTEM }.content
 
@@ -181,5 +192,7 @@ class ChatEngineFactoryTest {
 
     private companion object {
         const val GATED_TOOL = "device_shell"
+
+        val AlwaysAllow = ConfirmationGate { com.mini.pi.core.ConfirmationDecision.ALLOW }
     }
 }
