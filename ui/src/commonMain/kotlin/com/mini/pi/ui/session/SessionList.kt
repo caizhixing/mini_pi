@@ -268,23 +268,33 @@ private fun SessionRail(
             verticalArrangement = Arrangement.spacedBy(MiniPiSpacing.xs),
         ) {
             items(sessions, key = { it.id }) { session ->
-                Box(
-                    modifier = Modifier
-                        .size(MiniPiSizes.sessionRowHeight)
-                        .clip(MiniPiShapes.full)
-                        .background(if (session.id == selectedSessionId) colors.accentMuted else colors.surface)
-                        .clickable { onOpenSession(session) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = session.title.firstOrNull()?.uppercase() ?: "·",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = if (session.id == selectedSessionId) colors.accent else colors.textSecondary,
-                    )
-                }
+                SessionRailItem(
+                    session = session,
+                    selected = session.id == selectedSessionId,
+                    onClick = { onOpenSession(session) },
+                )
             }
         }
         PiIconButton(PiIcons.Refresh, "刷新会话列表", onRefresh)
+    }
+}
+
+@Composable
+private fun SessionRailItem(session: SessionSummary, selected: Boolean, onClick: () -> Unit) {
+    val colors = LocalMiniPiColors.current
+    Box(
+        modifier = Modifier
+            .size(MiniPiSizes.sessionRowHeight)
+            .clip(MiniPiShapes.full)
+            .background(if (selected) colors.accentMuted else colors.surface)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = session.title.firstOrNull()?.uppercase() ?: "·",
+            style = MaterialTheme.typography.labelLarge,
+            color = if (selected) colors.accent else colors.textSecondary,
+        )
     }
 }
 

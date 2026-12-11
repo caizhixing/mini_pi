@@ -28,6 +28,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.isShiftPressed
@@ -152,20 +153,36 @@ private fun InputField(
             modifier = Modifier
                 .fillMaxWidth()
                 .onPreviewKeyEvent { event ->
-                    if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                    when {
-                        event.key == Key.Escape && isStreaming -> {
-                            onAbort()
-                            true
-                        }
-                        event.key == Key.Enter && event.isShiftPressed.not() -> {
-                            if (input.isNotBlank()) onSend()
-                            true
-                        }
-                        else -> false
-                    }
+                    handleInputKeyEvent(
+                        event = event,
+                        input = input,
+                        isStreaming = isStreaming,
+                        onSend = onSend,
+                        onAbort = onAbort,
+                    )
                 },
         )
+    }
+}
+
+private fun handleInputKeyEvent(
+    event: KeyEvent,
+    input: String,
+    isStreaming: Boolean,
+    onSend: () -> Unit,
+    onAbort: () -> Unit,
+): Boolean {
+    if (event.type != KeyEventType.KeyDown) return false
+    return when {
+        event.key == Key.Escape && isStreaming -> {
+            onAbort()
+            true
+        }
+        event.key == Key.Enter && !event.isShiftPressed -> {
+            if (input.isNotBlank()) onSend()
+            true
+        }
+        else -> false
     }
 }
 

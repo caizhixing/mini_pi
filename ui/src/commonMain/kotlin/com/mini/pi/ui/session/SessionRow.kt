@@ -83,39 +83,53 @@ internal fun SessionRow(
             },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            Modifier
-                .width(MiniPiSizes.toolIndicator)
-                .fillMaxHeight()
-                .background(if (visual.showSelectionBar) colors.accent else Color.Transparent),
-        )
-        Column(
-            Modifier
-                .weight(1f)
-                .padding(start = MiniPiSpacing.md),
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.textPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = "${session.messageCount} 条消息",
-                style = MaterialTheme.typography.labelSmall,
-                color = colors.textSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+        SessionRowSelectionBar(visible = visual.showSelectionBar)
+        SessionRowText(title = title, messageCount = session.messageCount, modifier = Modifier.weight(1f))
+        SessionRowTime(createdAt = session.createdAt, nowMillis = nowMillis)
+    }
+}
+
+@Composable
+private fun SessionRowSelectionBar(visible: Boolean) {
+    val colors = LocalMiniPiColors.current
+    Box(
+        Modifier
+            .width(MiniPiSizes.toolIndicator)
+            .fillMaxHeight()
+            .background(if (visible) colors.accent else Color.Transparent),
+    )
+}
+
+@Composable
+private fun SessionRowText(title: String, messageCount: Int, modifier: Modifier = Modifier) {
+    val colors = LocalMiniPiColors.current
+    Column(modifier.padding(start = MiniPiSpacing.md)) {
         Text(
-            text = formatSessionTime(session.createdAt, nowMillis),
+            text = title,
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.textPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            text = "$messageCount 条消息",
             style = MaterialTheme.typography.labelSmall,
             color = colors.textSecondary,
             maxLines = 1,
-            textAlign = TextAlign.End,
-            modifier = Modifier.width(MiniPiSizes.sessionTimeWidth).padding(end = MiniPiSpacing.md),
+            overflow = TextOverflow.Ellipsis,
         )
     }
+}
+
+@Composable
+private fun SessionRowTime(createdAt: Long, nowMillis: Long) {
+    val colors = LocalMiniPiColors.current
+    Text(
+        text = formatSessionTime(createdAt, nowMillis),
+        style = MaterialTheme.typography.labelSmall,
+        color = colors.textSecondary,
+        maxLines = 1,
+        textAlign = TextAlign.End,
+        modifier = Modifier.width(MiniPiSizes.sessionTimeWidth).padding(end = MiniPiSpacing.md),
+    )
 }

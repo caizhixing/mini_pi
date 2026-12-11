@@ -1,3 +1,4 @@
+import org.gradle.api.tasks.testing.Test
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -46,4 +47,8 @@ kotlin {
 
 compose.resources {
     packageOfResClass = "com.mini.pi.ui.generated.resources"
+}
+
+tasks.withType<Test>().configureEach {
+    systemProperty("updateScreenshots", System.getProperty("updateScreenshots", "false"))
 }

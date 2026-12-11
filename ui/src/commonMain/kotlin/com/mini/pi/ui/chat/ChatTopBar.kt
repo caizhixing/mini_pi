@@ -6,12 +6,16 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -20,11 +24,18 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mini.pi.ui.common.PiIconButton
@@ -46,6 +57,7 @@ internal fun ChatTopBar(
     onToggleSessions: (() -> Unit)?,
     showStatus: Boolean,
     modifier: Modifier = Modifier,
+    onOpenStatus: () -> Unit = {},
 ) {
     val colors = LocalMiniPiColors.current
     Row(
@@ -74,6 +86,13 @@ internal fun ChatTopBar(
         Spacer(Modifier.weight(1f))
         if (showStatus) {
             TopBarStatus(contextTokens = contextTokens, contextWindow = contextWindow, totalCostUsd = totalCostUsd)
+        } else {
+            CompactStatusEntry(
+                contextTokens = contextTokens,
+                contextWindow = contextWindow,
+                totalCostUsd = totalCostUsd,
+                onOpen = onOpenStatus,
+            )
         }
         PiIconButton(PiIcons.Add, "新建会话", onNewSession)
         PiIconButton(PiIcons.Settings, "设置", onOpenSettings)
@@ -128,6 +147,38 @@ private fun TopBarStatus(contextTokens: Int, contextWindow: Int, totalCostUsd: D
         )
     }
     Spacer(Modifier.width(MiniPiSpacing.xs))
+}
+
+@Composable
+private fun CompactStatusEntry(
+    contextTokens: Int,
+    contextWindow: Int,
+    totalCostUsd: Double,
+    onOpen: () -> Unit,
+) {
+    val colors = LocalMiniPiColors.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val hovered by interactionSource.collectIsHoveredAsState()
+    Box(
+        modifier = Modifier
+            .heightIn(min = MiniPiSizes.touchTarget)
+            .clip(MiniPiShapes.full)
+            .background(if (hovered) colors.surfaceMuted else Color.Transparent)
+            .clickable(interactionSource = interactionSource, indication = null, onClick = onOpen)
+            .pointerHoverIcon(PointerIcon.Hand)
+            .semantics {
+                contentDescription = "查看上下文与成本"
+                role = Role.Button
+            }
+            .padding(horizontal = MiniPiSpacing.sm),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = "${formatTokenCount(contextTokens)}/${formatTokenCount(contextWindow)} · ${formatCostUsd(totalCostUsd)}",
+            style = MaterialTheme.typography.labelMedium,
+            color = colors.textSecondary,
+        )
+    }
 }
 
 @Composable

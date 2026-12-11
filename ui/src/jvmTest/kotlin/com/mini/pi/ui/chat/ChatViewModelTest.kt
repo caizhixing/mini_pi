@@ -306,4 +306,46 @@ class ChatViewModelTest {
         engine.events.emit(AgentEvent.AgentEnd(messages = emptyList()))
         assertTrue(engine.refreshCalls > before)
     }
+
+    @Test
+    fun finishedStreamingProjectsMessagesAndCanSend() = runTest {
+        val engine = FakeChatEngine()
+        val viewModel = ChatViewModel(engine)
+        viewModel.onInputChange("你好")
+        assertTrue(viewModel.uiState.value.canSend)
+        viewModel.send()
+        assertEquals(listOf("你好"), engine.sent)
+        viewModel.onInputChange("继续")
+
+        engine.applyState(
+            AgentState(
+                sessionId = "session-1",
+                messages = listOf(ChatMessage(role = MessageRole.USER, content = "你好")),
+                isStreaming = true,
+                streamingMessage = ChatMessage(role = MessageRole.ASSISTANT, content = "正在"),
+            ),
+        )
+        val streaming = viewModel.uiState.value
+        assertTrue(streaming.isStreaming)
+        assertEquals("正在", streaming.streamingMessage?.content)
+        assertFalse(streaming.canSend)
+
+        engine.applyState(
+            AgentState(
+                sessionId = "session-1",
+                messages = listOf(
+                    ChatMessage(role = MessageRole.USER, content = "你好"),
+                    ChatMessage(role = MessageRole.ASSISTANT, content = "你好！"),
+                ),
+                isStreaming = false,
+                turnCount = 1,
+            ),
+        )
+        val finished = viewModel.uiState.value
+        assertFalse(finished.isStreaming)
+        assertNull(finished.streamingMessage)
+        assertEquals(2, finished.messages.size)
+        assertEquals(1, finished.turnCount)
+        assertTrue(finished.canSend)
+    }
 }

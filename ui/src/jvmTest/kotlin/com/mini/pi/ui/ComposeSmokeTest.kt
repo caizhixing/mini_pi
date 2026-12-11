@@ -1,6 +1,10 @@
 package com.mini.pi.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Density
 import com.mini.pi.core.ChatMessage
 import com.mini.pi.core.ConfirmationRequest
@@ -11,9 +15,13 @@ import com.mini.pi.shared.domain.AppSettings
 import com.mini.pi.shared.domain.ThemeMode
 import com.mini.pi.ui.chat.ChatActions
 import com.mini.pi.ui.chat.ChatUiState
+import com.mini.pi.ui.chat.CompactStatusOverlay
 import com.mini.pi.ui.chat.ToolExecutionUi
+import com.mini.pi.ui.session.SessionListPanel
 import com.mini.pi.ui.settings.SettingsScreen
+import com.mini.pi.ui.theme.LocalMiniPiColors
 import com.mini.pi.ui.theme.MiniPiTheme
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -22,10 +30,12 @@ import java.nio.file.Files
 
 class ComposeSmokeTest {
 
+    private val fixedNow = 1_735_689_600_000L
+
     @Test
     fun chatContentComposesWithoutEngineAtDesktopWidth() {
         val image = render(1280, 820) {
-            MiniPiAppContent(state = sampleState(ThemeMode.DARK), actions = noopActions())
+            MiniPiAppContent(state = sampleState(ThemeMode.DARK, fixedNow), actions = noopActions(), nowMillis = fixedNow)
         }
         assertEquals(1280, image.width)
         assertTrue(image.height > 0)
@@ -34,7 +44,7 @@ class ComposeSmokeTest {
     @Test
     fun chatContentComposesAtCompactWidth() {
         val image = render(390, 844) {
-            MiniPiAppContent(state = sampleState(ThemeMode.DARK), actions = noopActions())
+            MiniPiAppContent(state = sampleState(ThemeMode.DARK, fixedNow), actions = noopActions(), nowMillis = fixedNow)
         }
         assertEquals(390, image.width)
     }
@@ -51,55 +61,111 @@ class ComposeSmokeTest {
     }
 
     @Test
-    fun designScreenshotsAreGeneratedNextToUiSpec() {
-        val dir = screenshotsDirectory()
-        Files.createDirectories(dir.toPath())
-        val now = System.currentTimeMillis()
-        val states = listOf(
-            Screenshot("01-chat-expanded-dark.png", 1280, 820, ThemeMode.DARK) {
-                MiniPiAppContent(state = sampleState(ThemeMode.DARK, now), actions = noopActions())
-            },
-            Screenshot("02-chat-expanded-light.png", 1280, 820, ThemeMode.LIGHT) {
-                MiniPiAppContent(state = sampleState(ThemeMode.LIGHT, now), actions = noopActions())
-            },
-            Screenshot("03-chat-compact-dark.png", 390, 844, ThemeMode.DARK) {
-                MiniPiAppContent(state = sampleState(ThemeMode.DARK, now), actions = noopActions())
-            },
-            Screenshot("04-tools-dark.png", 1280, 820, ThemeMode.DARK) {
-                MiniPiAppContent(state = toolState(now), actions = noopActions())
-            },
-            Screenshot("05-settings-light.png", 1280, 820, ThemeMode.LIGHT) {
-                SettingsScreen(
-                    settings = AppSettings(themeMode = ThemeMode.LIGHT),
-                    onSave = { _, _ -> },
-                    onBack = {},
-                )
-            },
-            Screenshot("06-confirmation-dark.png", 1280, 820, ThemeMode.DARK) {
-                MiniPiAppContent(state = confirmationState(now), actions = noopActions())
-            },
-            Screenshot("07-session-list-dark.png", 1280, 820, ThemeMode.DARK) {
-                MiniPiAppContent(state = sessionState(now), actions = noopActions())
-            },
-            Screenshot("08-empty-configured-dark.png", 390, 844, ThemeMode.DARK) {
-                MiniPiAppContent(
-                    state = ChatUiState(
-                        initialized = true,
-                        isConfigured = true,
-                        settings = AppSettings(apiKey = "test-key", themeMode = ThemeMode.DARK),
-                    ),
-                    actions = noopActions(),
-                )
-            },
-        )
-        for (screenshot in states) {
-            val image = render(screenshot.width, screenshot.height, screenshot.theme, screenshot.content)
-            val bytes = image.encodeToData()?.bytes ?: error("${screenshot.fileName} 编码失败")
-            val target = File(dir, screenshot.fileName)
-            Files.write(target.toPath(), bytes)
-            assertTrue("${screenshot.fileName} 未生成", target.isFile && target.length() > 1_000L)
+    fun compactStatusOverlayRendersWithUsageRows() {
+        val image = renderCompactStatus(ThemeMode.DARK)
+        assertEquals(390, image.width)
+    }
+
+    @Test
+    fun designScreenshotsAreDeterministicWithinProcess() {
+        val first = renderScreenshot(designScreenshots().first(), fixedNow)
+        val second = renderScreenshot(designScreenshots().first(), fixedNow)
+        assertArrayEquals(first, second)
+    }
+
+    @Test
+    fun designScreenshotsWriteToBuildDirectory() {
+        val target = buildScreenshotsDirectory()
+        Files.createDirectories(target.toPath())
+        val screenshots = designScreenshots()
+        for (screenshot in screenshots) {
+            val bytes = renderScreenshot(screenshot, fixedNow)
+            Files.write(File(target, screenshot.fileName).toPath(), bytes)
+            assertTrue("${screenshot.fileName} 未生成", File(target, screenshot.fileName).length() > 1_000L)
         }
-        assertEquals(8, states.size)
+        assertEquals(12, screenshots.size)
+        if (System.getProperty("updateScreenshots") == "true") {
+            copyToDocs(target, screenshots.map { it.fileName })
+        }
+    }
+
+    private fun renderScreenshot(screenshot: Screenshot, now: Long): ByteArray {
+        val image = render(screenshot.width, screenshot.height, screenshot.theme) {
+            screenshot.content(now)
+        }
+        return image.encodeToData()?.bytes ?: error("${screenshot.fileName} 编码失败")
+    }
+
+    private fun designScreenshots(): List<Screenshot> = listOf(
+        Screenshot("01-chat-expanded-dark.png", 1280, 820, ThemeMode.DARK) { now ->
+            MiniPiAppContent(state = sampleState(ThemeMode.DARK, now), actions = noopActions(), nowMillis = now)
+        },
+        Screenshot("02-chat-expanded-light.png", 1280, 820, ThemeMode.LIGHT) { now ->
+            MiniPiAppContent(state = sampleState(ThemeMode.LIGHT, now), actions = noopActions(), nowMillis = now)
+        },
+        Screenshot("03-chat-compact-dark.png", 390, 844, ThemeMode.DARK) { now ->
+            MiniPiAppContent(state = sampleState(ThemeMode.DARK, now), actions = noopActions(), nowMillis = now)
+        },
+        Screenshot("04-tools-dark.png", 1280, 820, ThemeMode.DARK) { now ->
+            MiniPiAppContent(state = toolState(ThemeMode.DARK, now), actions = noopActions(), nowMillis = now)
+        },
+        Screenshot("05-settings-light.png", 1280, 820, ThemeMode.LIGHT) { _ ->
+            SettingsScreen(
+                settings = AppSettings(themeMode = ThemeMode.LIGHT),
+                onSave = { _, _ -> },
+                onBack = {},
+            )
+        },
+        Screenshot("06-confirmation-dark.png", 1280, 820, ThemeMode.DARK) { now ->
+            MiniPiAppContent(state = confirmationState(ThemeMode.DARK, now), actions = noopActions(), nowMillis = now)
+        },
+        Screenshot("07-session-list-dark.png", 280, 820, ThemeMode.DARK) { _ ->
+            SessionListPanel(
+                sessions = sampleSessions(fixedNow),
+                selectedSessionId = "session-2",
+                collapsed = false,
+                onToggleCollapse = {},
+                onNewSession = {},
+                onOpenSession = {},
+                onRefresh = {},
+                nowMillis = fixedNow,
+            )
+        },
+        Screenshot("08-empty-configured-dark.png", 390, 844, ThemeMode.DARK) { _ ->
+            MiniPiAppContent(
+                state = ChatUiState(
+                    initialized = true,
+                    isConfigured = true,
+                    settings = AppSettings(apiKey = "test-key", themeMode = ThemeMode.DARK),
+                    sessions = sampleSessions(fixedNow),
+                ),
+                actions = noopActions(),
+                nowMillis = fixedNow,
+            )
+        },
+        Screenshot("09-chat-medium-dark.png", 800, 820, ThemeMode.DARK) { now ->
+            MiniPiAppContent(state = sampleState(ThemeMode.DARK, now), actions = noopActions(), nowMillis = now)
+        },
+        Screenshot("10-tools-light.png", 1280, 820, ThemeMode.LIGHT) { now ->
+            MiniPiAppContent(state = toolState(ThemeMode.LIGHT, now), actions = noopActions(), nowMillis = now)
+        },
+        Screenshot("11-confirmation-light.png", 1280, 820, ThemeMode.LIGHT) { now ->
+            MiniPiAppContent(state = confirmationState(ThemeMode.LIGHT, now), actions = noopActions(), nowMillis = now)
+        },
+        Screenshot("12-compact-status-dark.png", 390, 844, ThemeMode.DARK) { _ ->
+            renderCompactStatusContent()
+        },
+    )
+
+    @androidx.compose.runtime.Composable
+    private fun renderCompactStatusContent() {
+        Box(Modifier.fillMaxSize().background(LocalMiniPiColors.current.background)) {
+            CompactStatusOverlay(state = sampleState(ThemeMode.DARK, fixedNow), onDismiss = {})
+        }
+    }
+
+    private fun renderCompactStatus(theme: ThemeMode) = render(390, 844, theme) {
+        renderCompactStatusContent()
     }
 
     private fun render(width: Int, height: Int, content: @androidx.compose.runtime.Composable () -> Unit) =
@@ -123,18 +189,26 @@ class ComposeSmokeTest {
             }
         }
 
-    private fun screenshotsDirectory(): File {
+    private fun repoRoot(): File {
         var current: File? = File("").absoluteFile
         while (current != null) {
-            if (File(current, "settings.gradle.kts").isFile) {
-                return File(current, "docs/design/screenshots")
-            }
+            if (File(current, "settings.gradle.kts").isFile) return current
             current = current.parentFile
         }
-        return File("../docs/design/screenshots").absoluteFile
+        return File("").absoluteFile
     }
 
-    private fun sampleState(themeMode: ThemeMode, now: Long = System.currentTimeMillis()): ChatUiState = ChatUiState(
+    private fun buildScreenshotsDirectory(): File = File(repoRoot(), "ui/build/screenshots")
+
+    private fun copyToDocs(buildDir: File, files: List<String>) {
+        val docs = File(repoRoot(), "docs/design/screenshots")
+        Files.createDirectories(docs.toPath())
+        for (name in files) {
+            Files.copy(File(buildDir, name).toPath(), File(docs, name).toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        }
+    }
+
+    private fun sampleState(themeMode: ThemeMode, now: Long): ChatUiState = ChatUiState(
         initialized = true,
         isConfigured = true,
         messages = sampleMessages(now),
@@ -146,8 +220,8 @@ class ComposeSmokeTest {
         turnCount = 3,
     )
 
-    private fun toolState(now: Long): ChatUiState = sampleState(ThemeMode.DARK, now).copy(
-        messages = emptyList(),
+    private fun toolState(themeMode: ThemeMode, now: Long): ChatUiState = sampleState(themeMode, now).copy(
+        messages = sampleMessages(now).take(1),
         liveTools = listOf(
             ToolExecutionUi(
                 toolCallId = "live-1",
@@ -173,7 +247,7 @@ class ComposeSmokeTest {
         ),
     )
 
-    private fun confirmationState(now: Long): ChatUiState = sampleState(ThemeMode.DARK, now).copy(
+    private fun confirmationState(themeMode: ThemeMode, now: Long): ChatUiState = sampleState(themeMode, now).copy(
         confirmations = listOf(
             ConfirmationRequest(
                 id = "confirm-1",
@@ -181,10 +255,6 @@ class ComposeSmokeTest {
                 reason = "该命令会向远端推送提交，需要确认。",
             ),
         ),
-    )
-
-    private fun sessionState(now: Long): ChatUiState = sampleState(ThemeMode.DARK, now).copy(
-        sessions = sampleSessions(now),
     )
 
     private fun sampleMessages(now: Long): List<ChatMessage> = listOf(
@@ -249,6 +319,6 @@ class ComposeSmokeTest {
         val width: Int,
         val height: Int,
         val theme: ThemeMode,
-        val content: @androidx.compose.runtime.Composable () -> Unit,
+        val content: @androidx.compose.runtime.Composable (Long) -> Unit,
     )
 }

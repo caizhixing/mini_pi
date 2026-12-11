@@ -34,14 +34,13 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.unit.sp
 import com.mini.pi.core.ConfirmationDecision
 import com.mini.pi.core.ConfirmationRequest
 import com.mini.pi.ui.theme.LocalMiniPiColors
 import com.mini.pi.ui.theme.MiniPiShapes
 import com.mini.pi.ui.theme.MiniPiSizes
 import com.mini.pi.ui.theme.MiniPiSpacing
+import com.mini.pi.ui.theme.MiniPiTypography
 
 @Composable
 internal fun ConfirmationOverlay(
@@ -91,56 +90,71 @@ private fun ConfirmationDialog(
                 }
             },
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(MiniPiSpacing.sm),
-        ) {
-            Icon(
-                imageVector = PiIcons.Warning,
-                contentDescription = null,
-                tint = colors.warning,
-                modifier = Modifier.size(MiniPiSizes.iconLarge),
-            )
-            Text(
-                text = "工具调用需要确认",
-                style = MaterialTheme.typography.titleMedium,
-                color = colors.textPrimary,
-            )
-        }
-        if (request.reason.isNotBlank()) {
-            Text(
-                text = request.reason,
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.textSecondary,
-                modifier = Modifier.padding(top = MiniPiSpacing.sm),
-            )
-        }
+        ConfirmationHeading(reason = request.reason)
         CommandPreview(
             command = request.command,
             modifier = Modifier.padding(top = MiniPiSpacing.md),
         )
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = MiniPiSpacing.xl),
-            horizontalArrangement = Arrangement.spacedBy(MiniPiSpacing.sm),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            PiTextButton(
-                text = "拒绝",
-                onClick = { onResolve(request.id, ConfirmationDecision.DENY) },
-                modifier = Modifier.focusRequester(denyFocus).focusable(),
-            )
-            Spacer(Modifier.weight(1f))
-            PiTextButton(
-                text = "始终允许",
-                onClick = { onResolve(request.id, ConfirmationDecision.ALWAYS) },
-            )
-            PiPrimaryButton(
-                text = "允许一次",
-                onClick = { onResolve(request.id, ConfirmationDecision.ALLOW) },
-            )
-        }
+        ConfirmationActions(
+            denyFocus = denyFocus,
+            onDeny = { onResolve(request.id, ConfirmationDecision.DENY) },
+            onAlways = { onResolve(request.id, ConfirmationDecision.ALWAYS) },
+            onAllow = { onResolve(request.id, ConfirmationDecision.ALLOW) },
+        )
+    }
+}
+
+@Composable
+private fun ConfirmationHeading(reason: String) {
+    val colors = LocalMiniPiColors.current
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(MiniPiSpacing.sm),
+    ) {
+        Icon(
+            imageVector = PiIcons.Warning,
+            contentDescription = null,
+            tint = colors.warning,
+            modifier = Modifier.size(MiniPiSizes.iconLarge),
+        )
+        Text(
+            text = "工具调用需要确认",
+            style = MaterialTheme.typography.titleMedium,
+            color = colors.textPrimary,
+        )
+    }
+    if (reason.isNotBlank()) {
+        Text(
+            text = reason,
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.textSecondary,
+            modifier = Modifier.padding(top = MiniPiSpacing.sm),
+        )
+    }
+}
+
+@Composable
+private fun ConfirmationActions(
+    denyFocus: FocusRequester,
+    onDeny: () -> Unit,
+    onAlways: () -> Unit,
+    onAllow: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = MiniPiSpacing.xl),
+        horizontalArrangement = Arrangement.spacedBy(MiniPiSpacing.sm),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        PiTextButton(
+            text = "拒绝",
+            onClick = onDeny,
+            modifier = Modifier.focusRequester(denyFocus).focusable(),
+        )
+        Spacer(Modifier.weight(1f))
+        PiTextButton(text = "始终允许", onClick = onAlways)
+        PiPrimaryButton(text = "允许一次", onClick = onAllow)
     }
 }
 
@@ -158,9 +172,7 @@ private fun CommandPreview(command: String, modifier: Modifier = Modifier) {
     ) {
         Text(
             text = command,
-            fontFamily = FontFamily.Monospace,
-            fontSize = 13.sp,
-            lineHeight = 20.sp,
+            style = MiniPiTypography.codeSmall(),
             color = colors.textPrimary,
         )
     }

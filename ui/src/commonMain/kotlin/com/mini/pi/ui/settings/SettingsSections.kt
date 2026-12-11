@@ -98,44 +98,81 @@ internal fun SettingsTextField(
             style = MaterialTheme.typography.labelMedium,
             color = colors.textSecondary,
         )
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = MiniPiSizes.inputFieldHeight)
-                .clip(MiniPiShapes.md)
-                .background(colors.surfaceMuted)
-                .border(MiniPiSizes.border, borderColor, MiniPiShapes.md)
-                .semantics { if (error != null) error(error) }
-                .padding(start = MiniPiSpacing.md, end = MiniPiSpacing.xs, top = MiniPiSpacing.xs, bottom = MiniPiSpacing.xs),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            FieldEditor(
-                value = value,
-                onValueChange = onValueChange,
-                hint = hint,
-                singleLine = singleLine,
-                minLines = minLines,
-                keyboardType = keyboardType,
-                visualTransformation = visualTransformation,
-                interactionSource = interactionSource,
-                modifier = Modifier.weight(1f),
-            )
-            if (trailing != null) {
-                trailing()
-            }
-        }
+        FieldInput(
+            value = value,
+            onValueChange = onValueChange,
+            hint = hint,
+            singleLine = singleLine,
+            minLines = minLines,
+            keyboardType = keyboardType,
+            visualTransformation = visualTransformation,
+            interactionSource = interactionSource,
+            borderColor = borderColor,
+            trailing = trailing,
+            error = error,
+        )
         if (error != null) {
-            Text(
-                text = error,
-                style = MaterialTheme.typography.labelSmall,
-                color = colors.error,
-                modifier = Modifier.semantics {
-                    liveRegion = LiveRegionMode.Polite
-                    this.error(error)
-                },
-            )
+            FieldErrorText(error = error)
         }
     }
+}
+
+@Composable
+private fun FieldInput(
+    value: String,
+    onValueChange: (String) -> Unit,
+    hint: String?,
+    singleLine: Boolean,
+    minLines: Int,
+    keyboardType: KeyboardType,
+    visualTransformation: VisualTransformation,
+    interactionSource: MutableInteractionSource,
+    borderColor: androidx.compose.ui.graphics.Color,
+    trailing: (@Composable () -> Unit)?,
+    error: String?,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalMiniPiColors.current
+    Row(
+        modifier
+            .fillMaxWidth()
+            .heightIn(min = MiniPiSizes.inputFieldHeight)
+            .clip(MiniPiShapes.md)
+            .background(colors.surfaceMuted)
+            .border(MiniPiSizes.border, borderColor, MiniPiShapes.md)
+            .semantics { if (error != null) error(error) }
+            .padding(start = MiniPiSpacing.md, end = MiniPiSpacing.xs, top = MiniPiSpacing.xs, bottom = MiniPiSpacing.xs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        FieldEditor(
+            value = value,
+            onValueChange = onValueChange,
+            hint = hint,
+            singleLine = singleLine,
+            minLines = minLines,
+            keyboardType = keyboardType,
+            visualTransformation = visualTransformation,
+            interactionSource = interactionSource,
+            modifier = Modifier.weight(1f),
+        )
+        if (trailing != null) {
+            trailing()
+        }
+    }
+}
+
+@Composable
+private fun FieldErrorText(error: String) {
+    val colors = LocalMiniPiColors.current
+    Text(
+        text = error,
+        style = MaterialTheme.typography.labelSmall,
+        color = colors.error,
+        modifier = Modifier.semantics {
+            liveRegion = LiveRegionMode.Polite
+            this.error(error)
+        },
+    )
 }
 
 @Composable

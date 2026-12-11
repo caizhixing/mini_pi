@@ -23,6 +23,7 @@ import com.mini.pi.ui.chat.ChatScreen
 import com.mini.pi.ui.chat.ChatUiState
 import com.mini.pi.ui.common.ConfirmationOverlay
 import com.mini.pi.ui.platform.PlatformBackHandler
+import com.mini.pi.ui.platform.currentEpochMillis
 import com.mini.pi.ui.session.SessionDrawerOverlay
 import com.mini.pi.ui.session.SessionListPanel
 import com.mini.pi.ui.session.SessionSheet
@@ -40,6 +41,7 @@ internal fun MiniPiAppContent(
     state: ChatUiState,
     actions: ChatActions,
     modifier: Modifier = Modifier,
+    nowMillis: Long = currentEpochMillis(),
 ) {
     val routeSaver = remember { Saver<AppRoute, String>(save = { it.name }, restore = { AppRoute.entries.firstOrNull { e -> e.name == it } }) }
     var route by rememberSaveable(stateSaver = routeSaver) { mutableStateOf(AppRoute.CHAT) }
@@ -72,18 +74,21 @@ internal fun MiniPiAppContent(
                     actions = navActions,
                     drawerOpen = drawerOpen,
                     onDrawerChange = { drawerOpen = it },
+                    nowMillis = nowMillis,
                 )
                 width <= MEDIUM_MAX_WIDTH -> MediumLayout(
                     state = state,
                     actions = navActions,
                     drawerOpen = drawerOpen,
                     onDrawerChange = { drawerOpen = it },
+                    nowMillis = nowMillis,
                 )
                 else -> ExpandedLayout(
                     state = state,
                     actions = navActions,
                     collapsed = sidebarCollapsed,
                     onToggleCollapse = { sidebarCollapsed = !sidebarCollapsed },
+                    nowMillis = nowMillis,
                 )
             }
         }
@@ -126,6 +131,7 @@ private fun CompactLayout(
     actions: ChatActions,
     drawerOpen: Boolean,
     onDrawerChange: (Boolean) -> Unit,
+    nowMillis: Long,
 ) {
     Box(Modifier.fillMaxSize()) {
         ChatScreen(
@@ -137,7 +143,7 @@ private fun CompactLayout(
             showStatus = false,
         )
         SessionSheet(visible = drawerOpen, onDismiss = { onDrawerChange(false) }) {
-            SessionPanel(state, actions, collapsed = false, onToggleCollapse = {})
+            SessionPanel(state, actions, collapsed = false, onToggleCollapse = {}, nowMillis = nowMillis)
         }
     }
 }
@@ -148,6 +154,7 @@ private fun MediumLayout(
     actions: ChatActions,
     drawerOpen: Boolean,
     onDrawerChange: (Boolean) -> Unit,
+    nowMillis: Long,
 ) {
     Box(Modifier.fillMaxSize()) {
         ChatScreen(
@@ -158,7 +165,7 @@ private fun MediumLayout(
             onToggleSessions = { onDrawerChange(true) },
         )
         SessionDrawerOverlay(visible = drawerOpen, onDismiss = { onDrawerChange(false) }) {
-            SessionPanel(state, actions, collapsed = false, onToggleCollapse = {})
+            SessionPanel(state, actions, collapsed = false, onToggleCollapse = {}, nowMillis = nowMillis)
         }
     }
 }
@@ -169,6 +176,7 @@ private fun ExpandedLayout(
     actions: ChatActions,
     collapsed: Boolean,
     onToggleCollapse: () -> Unit,
+    nowMillis: Long,
 ) {
     Row(Modifier.fillMaxSize()) {
         SessionPanel(
@@ -176,6 +184,7 @@ private fun ExpandedLayout(
             actions = actions,
             collapsed = collapsed,
             onToggleCollapse = onToggleCollapse,
+            nowMillis = nowMillis,
         )
         Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
             Box(Modifier.widthIn(max = MiniPiSizes.readingMaxWidth).fillMaxWidth().fillMaxHeight()) {
@@ -191,6 +200,7 @@ private fun SessionPanel(
     actions: ChatActions,
     collapsed: Boolean,
     onToggleCollapse: () -> Unit,
+    nowMillis: Long,
 ) {
     SessionListPanel(
         sessions = state.sessions,
@@ -200,5 +210,6 @@ private fun SessionPanel(
         onNewSession = actions.onNewSession,
         onOpenSession = { session: SessionSummary -> actions.onOpenSession(session) },
         onRefresh = actions.onRefreshSessions,
+        nowMillis = nowMillis,
     )
 }

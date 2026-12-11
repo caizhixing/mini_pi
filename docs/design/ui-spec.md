@@ -98,7 +98,7 @@
 - 左：折叠/会话按钮（expanded 桌面=折叠侧栏，compact=打开会话列表）+ 标题"MiniPi"（titleMedium）。
 - 右：上下文 tokens（`12.3k / 128k`，labelMedium textSecondary，超 80% 用 warning）+ 成本（`$0.0042`）+ 新会话按钮（24dp 图标，tooltip/语义标签"新会话"）+ 设置按钮。
 - 流式进行中：标题右侧 8dp 圆点 accent 呼吸（1.6s 循环，alpha 0.4→1）；`reduceMotion`（系统移除动画）时改为静态圆点。
-- compact 下只保留：会话、标题、新会话、设置；tokens/成本移到设置页状态区。
+- compact 下只保留：会话、标题、状态胶囊（tokens/成本，点开见 §5.10）、新会话、设置。
 
 ### 5.2 会话侧栏（expanded）
 
@@ -121,7 +121,7 @@
 ### 5.4 工具执行卡片
 
 - 位置：紧跟发起它的助手消息；宽度=阅读列全宽；`surface` 底、1dp border、圆角 md、内边距 12。
-- 头部行：左侧状态图标 16dp（pending=三圆点脉冲，success=check，error=alert）+ 工具名（labelLarge，等宽？否，Inter Medium）+ 参数摘要（labelMedium textSecondary，单行省略，等宽参数值用 mono）+ 右侧耗时 labelMedium textDisabled（同 turn）。
+- 头部行：左侧状态图标 16dp（pending=三圆点脉冲，success=check，error=alert）+ 工具名（labelLarge，等宽？否，Inter Medium）+ 参数摘要（labelMedium textSecondary，单行省略，等宽参数值用 mono）。耗时字段不显示：冻结契约 `ToolExecutionUi`/`ToolResult` 不含 timing 字段（以 PRD v2.2 冻结契约为准）。
 - pending：左侧 2dp `info` 指示条；参数可见；输出区显示"执行中…"。
 - success：左侧 2dp `accent` 指示条；输出默认折叠 3 行（codeSmall mono，surfaceMuted 底圆角 sm），点击头部展开/收起（展开箭头旋转 120ms）；展开后最大高 320dp 内滚。
 - error：左侧 2dp `error` 指示条；错误文本 error 色 codeSmall，默认展开前 5 行。
@@ -151,7 +151,7 @@
 ### 5.8 确认弹窗（危险操作）
 
 - 遮罩 scrim；弹窗最大宽 440dp（compact 下宽度 -32dp margins），圆角 xl，surfaceElevated，内边距 24。
-- 结构：图标 24dp（warning 色三角）+ 标题 titleMedium（"Bash 需要确认"）+ 命令预览（surfaceMuted 圆角 sm，mono codeSmall，最多 8 行内滚，**不做语法高亮**）+ 说明 bodyMedium textSecondary + 两个按钮（拒绝=文字按钮 textSecondary；允许一次=accent 实底）。
+- 结构：图标 24dp（warning 色三角）+ 标题 titleMedium（"Bash 需要确认"）+ 命令预览（surfaceMuted 圆角 sm，mono codeSmall，最多 8 行内滚，**不做语法高亮**）+ 说明 bodyMedium textSecondary + 三个按钮（拒绝=文字按钮 textSecondary；始终允许=文字按钮 textSecondary；允许一次=accent 实底）。沿用 v1 三决策语义（拒绝 / 始终允许 / 允许一次）。
 - 默认焦点在"拒绝"；Esc=拒绝；点击遮罩不关闭（防误触）。
 - 高危提示（如 `rm`/`sudo`/写网络）：按钮上方加一行 warning 文案，允许按钮改为 error 实底？——不做，保持 accent，但加 warning 文案（一致性优先）。
 
@@ -160,14 +160,15 @@
 - 居中单列，最大宽 720dp；分组：**连接**（Base URL、API Key 密码框 + 显隐切换、模型名）、**上下文与压缩**（上下文窗口、保留 tokens、最大输出、压缩阈值 slider 0.5–0.9、最大轮次）、**请求**（超时秒）、**附加指令**（多行）、**安全**（只读模式开关）、**外观**（主题：深色/亮色/跟随系统 三选一）。
 - 输入：高 44dp，圆角 md，1dp border；错误：error 边框 + 下方 error 文字 labelMedium + 语义 error。
 - API Key：默认掩码，显隐按钮 24dp（语义"显示/隐藏 API Key"）；不回显已保存值以外内容。
-- 底部固定操作条：取消（文字按钮）+ 保存（accent 实底）；保存中禁用并显示 spinner；保存成功 → 弹 2s snackbar? —— 不做 snackbar，直接返回聊天页。
+- 底部固定操作条：取消（文字按钮）+ 保存（accent 实底）；保存中禁用并显示 spinner；保存成功 → 顶部提示「已保存，下一轮对话生效」，约 700ms 后返回聊天页（v1 顶部提示语义，不做 snackbar）。
+- 首启未配置：应用自动进入设置页（保留 v1 行为）；从设置页返回聊天可见未配置空态与「去配置」引导横幅。
 - 校验：Base URL 必须 http(s) 且非空；API Key 非空才可保存（或允许保存未配置？沿用 v1 行为：v1 允许保存空 API Key，则保留）。
 - 数值字段用数字键盘 + 范围限制（上下文窗口 ≥4k、maxTurns ≥1 等）。
 - 危险区（仅只读模式说明文字），不做"清空数据"（非目标）。
 
 ### 5.10 状态栏（聊天底部信息）
 
-- 高 32dp，`background` 透明，labelMedium textSecondary，横向：`tokens 12.3k / 128k`、`$0.0042`、`turn 3/50`、模型名（省略）。expanded 下在输入区下方一行；compact 下收起为顶栏图标点开后展示。
+- 高 32dp，`background` 透明，labelMedium textSecondary，横向：`tokens 12.3k / 128k`、`$0.0042`、`turn 3/50`、模型名（省略）。expanded 下在输入区下方一行；compact 下收起为顶栏状态胶囊（tokens/成本），点开后展示 tokens/成本/turn/模型四项（§5.1）。
 - 超限预警：tokens 超 80% 用 warning 色文字。
 
 ## 6. 交互与动效
@@ -182,6 +183,16 @@
 ## 7. 可访问性 checklist（交付时逐条勾选）
 
 1. 深浅两主题正文对比度 ≥4.5:1、次要文字 ≥4.5:1、边框/图标 ≥3:1（附对比度计算表）。
+   - 豁免：`border` 为装饰性分隔线/卡片描边，不承担交互边界（对比度 dark 2.36:1、light 1.42:1，低于 3:1）；交互边界一律使用 `borderStrong`/`textSecondary` 或更亮 token。`accent`/`error` 用于 ≥14sp 文字与图标。见下表。
+   - 对比度计算表（WCAG 2.1 相对亮度公式）：
+
+     | 用途 | 深色 | 浅色 |
+     |---|---|---|
+     | 正文 textPrimary / background | 17.06:1 | 17.06:1 |
+     | 次要 textSecondary / background | 8.21:1 | 7.24:1 |
+     | 主色 accent / background | 7.83:1 | 4.79:1 |
+     | error / background | 4.74:1 | 4.62:1 |
+     | border / background（装饰性，豁免） | 2.36:1 | 1.42:1 |
 2. 所有交互元素触控区 ≥48dp（Android）/ ≥32dp 且 hover 可辨（桌面）。
 3. 所有图标按钮有语义标签；消息流为可读语义（`LiveRegion` 只用于错误/确认，不逐字播报流式内容）。
 4. 键盘可达：Tab 顺序=视觉顺序；Enter/Space 激活按钮；Esc 关闭弹层；焦点可见（accent 1dp 描边）。

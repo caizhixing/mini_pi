@@ -200,7 +200,7 @@ private fun ToolBody(item: ChatListItem.Tool, expanded: Boolean, onToggle: () ->
                 color = if (item.isError) colors.error else colors.textPrimary,
             )
         }
-        if (!expanded) {
+        if (!expanded && lines.size > previewLines) {
             PiTextButton(
                 text = "展开全部（${lines.size} 行）",
                 onClick = onToggle,

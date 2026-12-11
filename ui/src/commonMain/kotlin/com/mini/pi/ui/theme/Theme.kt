@@ -1,10 +1,12 @@
 package com.mini.pi.ui.theme
 
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.Color
 import com.mini.pi.shared.domain.ThemeMode
 
 @Composable
@@ -27,12 +29,10 @@ private fun isDark(themeMode: ThemeMode): Boolean = when (themeMode) {
     ThemeMode.SYSTEM -> systemPrefersDark() ?: MiniPiColorTokens.Dark.isDark
 }
 
-/**
- * M3 默认色板带紫色 tertiary/fixed 角色（issue #29 reviewer N2），这里把每个角色都映射到 design token，
- * 未定义语义的容器色用中性 surface，避免任何组件回落到 Material 默认紫。
- */
-private fun MiniPiColorTokens.toColorScheme() = if (isDark) {
-    darkColorScheme(
+private fun MiniPiColorTokens.toColorScheme(): ColorScheme = if (isDark) darkScheme() else lightScheme()
+
+private fun MiniPiColorTokens.darkScheme(): ColorScheme {
+    val base = darkColorScheme(
         primary = accent,
         onPrimary = accentInk,
         primaryContainer = accentMuted,
@@ -69,21 +69,12 @@ private fun MiniPiColorTokens.toColorScheme() = if (isDark) {
         surfaceContainerHighest = surfaceMuted,
         surfaceContainerLow = surface,
         surfaceContainerLowest = background,
-        primaryFixed = accentMuted,
-        primaryFixedDim = accentMuted,
-        onPrimaryFixed = textPrimary,
-        onPrimaryFixedVariant = textSecondary,
-        secondaryFixed = surfaceMuted,
-        secondaryFixedDim = surfaceMuted,
-        onSecondaryFixed = textPrimary,
-        onSecondaryFixedVariant = textSecondary,
-        tertiaryFixed = surfaceMuted,
-        tertiaryFixedDim = surfaceMuted,
-        onTertiaryFixed = textPrimary,
-        onTertiaryFixedVariant = textSecondary,
     )
-} else {
-    lightColorScheme(
+    return withFixedRoles(base = base, onPrimaryFixed = textPrimary, onPrimaryFixedVariant = textSecondary)
+}
+
+private fun MiniPiColorTokens.lightScheme(): ColorScheme {
+    val base = lightColorScheme(
         primary = accent,
         onPrimary = accentInk,
         primaryContainer = accentMuted,
@@ -120,17 +111,25 @@ private fun MiniPiColorTokens.toColorScheme() = if (isDark) {
         surfaceContainerHighest = surfaceMuted,
         surfaceContainerLow = surface,
         surfaceContainerLowest = background,
-        primaryFixed = accentMuted,
-        primaryFixedDim = accentMuted,
-        onPrimaryFixed = accentInk,
-        onPrimaryFixedVariant = accent,
-        secondaryFixed = surfaceMuted,
-        secondaryFixedDim = surfaceMuted,
-        onSecondaryFixed = textPrimary,
-        onSecondaryFixedVariant = textSecondary,
-        tertiaryFixed = surfaceMuted,
-        tertiaryFixedDim = surfaceMuted,
-        onTertiaryFixed = textPrimary,
-        onTertiaryFixedVariant = textSecondary,
     )
+    return withFixedRoles(base = base, onPrimaryFixed = accentInk, onPrimaryFixedVariant = accent)
 }
+
+private fun MiniPiColorTokens.withFixedRoles(
+    base: ColorScheme,
+    onPrimaryFixed: Color,
+    onPrimaryFixedVariant: Color,
+): ColorScheme = base.copy(
+    primaryFixed = accentMuted,
+    primaryFixedDim = accentMuted,
+    onPrimaryFixed = onPrimaryFixed,
+    onPrimaryFixedVariant = onPrimaryFixedVariant,
+    secondaryFixed = surfaceMuted,
+    secondaryFixedDim = surfaceMuted,
+    onSecondaryFixed = textPrimary,
+    onSecondaryFixedVariant = textSecondary,
+    tertiaryFixed = surfaceMuted,
+    tertiaryFixedDim = surfaceMuted,
+    onTertiaryFixed = textPrimary,
+    onTertiaryFixedVariant = textSecondary,
+)

@@ -1,6 +1,7 @@
 package com.mini.pi.ui.chat
 
 import com.mini.pi.core.ChatMessage
+import com.mini.pi.core.ErrorCategory
 import com.mini.pi.core.MessageRole
 import com.mini.pi.core.ToolCall
 import org.junit.Assert.assertEquals
@@ -114,5 +115,12 @@ class ChatUiStateTest {
     fun toolArgumentsSummaryHandlesEmptyJson() {
         assertEquals("", toolArgumentsSummary("{}"))
         assertEquals("", toolArgumentsSummary(""))
+    }
+
+    @Test
+    fun errorLabelPrefixIsTrimStartAware() {
+        assertEquals("[model] ", ChatError(ErrorCategory.MODEL, "boom").label)
+        assertEquals("", ChatError(ErrorCategory.TOOL, "  [tool] already prefixed").label)
+        assertEquals("", ChatError(null, "no category").label)
     }
 }

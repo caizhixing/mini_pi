@@ -52,6 +52,7 @@ internal fun ChatScreen(
     val colors = LocalMiniPiColors.current
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
+    var statusOpen by remember { mutableStateOf(false) }
     val isAtBottom by remember {
         derivedStateOf {
             val info = listState.layoutInfo
@@ -65,32 +66,42 @@ internal fun ChatScreen(
             listState.animateScrollToItem(itemCount - 1)
         }
     }
-    Column(modifier.fillMaxSize().background(colors.background)) {
-        ChatTopBar(
-            isStreaming = state.isStreaming,
-            contextTokens = state.contextTokens,
-            contextWindow = state.settings.contextWindow,
-            totalCostUsd = state.totalCostUsd,
-            onNewSession = actions.onNewSession,
-            onOpenSettings = actions.onOpenSettings,
-            onToggleSessions = onToggleSessions.takeIf { showSessionsButton },
-            showStatus = showStatus,
-        )
-        ChatMessageArea(
-            state = state,
-            listState = listState,
-            itemCount = itemCount,
-            isAtBottom = isAtBottom,
-            onOpenSettings = actions.onOpenSettings,
-            onScrollToBottom = { scope.launch { listState.animateScrollToItem(itemCount - 1) } },
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-        )
-        ChatBottomArea(
-            state = state,
-            actions = actions,
-            bottomInset = bottomInset,
-            showStatus = showStatus,
-        )
+    Box(modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().background(colors.background)) {
+            ChatTopBar(
+                isStreaming = state.isStreaming,
+                contextTokens = state.contextTokens,
+                contextWindow = state.settings.contextWindow,
+                totalCostUsd = state.totalCostUsd,
+                onNewSession = actions.onNewSession,
+                onOpenSettings = actions.onOpenSettings,
+                onToggleSessions = onToggleSessions.takeIf { showSessionsButton },
+                showStatus = showStatus,
+                onOpenStatus = { statusOpen = !statusOpen },
+            )
+            ChatMessageArea(
+                state = state,
+                listState = listState,
+                itemCount = itemCount,
+                isAtBottom = isAtBottom,
+                onOpenSettings = actions.onOpenSettings,
+                onScrollToBottom = { scope.launch { listState.animateScrollToItem(itemCount - 1) } },
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+            )
+            ChatBottomArea(
+                state = state,
+                actions = actions,
+                bottomInset = bottomInset,
+                showStatus = showStatus,
+            )
+        }
+        if (!showStatus && statusOpen) {
+            CompactStatusOverlay(
+                state = state,
+                onDismiss = { statusOpen = false },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
     }
 }
 

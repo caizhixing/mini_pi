@@ -46,10 +46,10 @@ data class ChatError(
     val message: String,
 ) {
     val label: String
-        get() = when {
-            category == null -> ""
-            message.startsWith("[${category.name.lowercase()}] ") -> ""
-            else -> "[${category.name.lowercase()}] "
+        get() {
+            if (category == null) return ""
+            val prefix = "[${category.name.lowercase()}]"
+            return if (message.trimStart().startsWith(prefix)) "" else "$prefix "
         }
 }
 
