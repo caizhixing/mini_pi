@@ -3,7 +3,7 @@ package com.mini.pi.device
 import android.app.PendingIntent
 import java.io.File
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DeviceIntentsTest {
@@ -33,10 +33,15 @@ class DeviceIntentsTest {
     }
 
     @Test
-    fun agentServiceNotImplementedYet() {
-        assertFalse(
-            "V3-04 才实现 AgentService，本单不得为它建空 Service",
+    fun agentServiceImplemented() {
+        assertTrue(
+            "V3-04 的 AgentService 必须存在且与 RemoteInput PendingIntent 的类名一致",
             File("src/main/java/com/mini/pi/device/AgentService.kt").exists(),
         )
+        val manifest = File("src/main/AndroidManifest.xml").readText()
+        assertTrue(manifest.contains("com.mini.pi.device.AgentService"))
+        assertTrue(manifest.contains("android:foregroundServiceType=\"specialUse\""))
+        assertTrue(manifest.contains("android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"))
+        assertTrue(manifest.contains("android.permission.FOREGROUND_SERVICE_SPECIAL_USE"))
     }
 }

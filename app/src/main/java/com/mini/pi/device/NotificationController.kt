@@ -43,8 +43,8 @@ object NotificationIds {
 }
 
 /**
- * RemoteInput 的纯组装结果：V3-04 的 AgentService 尚未实现，这里只冻结 action/组件/结果键/flags，
- * Android 侧再转换成显式 `Intent` + `RemoteInput` + `PendingIntent`（不实例化 Service）。
+ * RemoteInput 的纯组装结果：冻结 action/组件/结果键/flags，Android 侧再转换成显式 `Intent` +
+ * `RemoteInput` + `PendingIntent`（不实例化 Service）。
  */
 data class RemoteInputSpec(
     val action: String,
