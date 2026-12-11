@@ -299,3 +299,69 @@ PRD §9 用 `D-v2-N`，本文件用 `DNN`；两者并存，映射如下（其余
 8. G6 最小窗口证据为逻辑像素截图 + 物理 rect 数值双证（D34）。
 9. 三角色同族模型（D25）。
 10. v1 的 `datastore/` 备份排除依赖 Android backup XML（无 OS 级 verify，静态证据为据）。
+
+## D35 v3 多 agent PR 流程：沿用 D25 同族选型
+
+- 日期：2026-12-11
+- 背景：multi-agent-pr-flow 阶段 0 要求三角色模型由用户选定，worker 与 reviewer 不同家族；当前环境只暴露 `ss/deepseek-flash[1m]` 一个路由。D25 已登记 v2 的同族选型与补偿。
+- 选定：main = `ss/deepseek-flash[1m]`（level unknown）；worker = `ss/deepseek-flash[1m]`（默认档）；reviewer = `ss/deepseek-flash[1m]`（max）。用户明确选择同家族组合，v3 沿用 D25 的违例与补偿。
+- 补偿：reviewer 独立上下文进场、不继承 worker 对话，按 `review-rubric.md` 七项硬门禁复核；review 用 max 推理档；主 agent 逐 PR 独立 gate。
+- 豁免：按 skill 阶段 0 登记，本流程执行期间本项目仓库与 worktree 的红线 15（git 操作）、红线 16（ADB/模拟器/本项目 app 界面验证）放开；不外溢到其他项目、仓库或 app。
+- worktree 根：`E:\demo\agents_demo\.worktrees`，命名 `wt-issue-<N>` / `wt-review-<P>`。
+- 署名：每次 issue/PR/评论/commit 写实际模型与 level；不可见写 `unknown`，不伪造。主 agent 产出 `ss/deepseek-flash[1m]` / `unknown`。
+
+## D36 Android 端只做纯 app 层，不接 Shizuku/adb/root/RoleManager
+
+- 日期：2026-12-11
+- 背景：v3 目标是「尽可能大的 Android 控制权」；特权通道能补无障碍盲区，但用户明确否掉。
+- 选定：只走普通 app 能拿到的运行时权限、特殊访问、无障碍 Service、通知监听、SAF；所有授权由用户在系统设置页手动完成。
+- 被否：Shizuku、adb shell、root、默认助理角色（RoleManager）；它们能提权，但引入配对/常驻/兼容成本，且用户当前不需要。
+- 影响：接受不能静默授权、不能读 `Android/data`、不能全局注入按键、不能保证后台常驻；这些缺口用明确错误和能力中心引导处理，不藏起来。
+
+## D37 通知栏主入口：待命普通通知，FGS 只在任务期
+
+- 日期：2026-12-11
+- 背景：待命常驻 FGS 省事但耗电、常驻通知重；纯 App 入口又不够快。
+- 选定：待命态用低优先级普通 ongoing 通知 + RemoteInput；执行中同一通知 ID 升级 `specialUse` FGS；待确认用独立高优先级通知；QS tile 常驻；`BOOT_COMPLETED` 只重发待命通知，不自动起 FGS。
+- 被否：常驻 FGS（电池/通知负担）；只靠桌面图标（任务中无法快速停止）；Android 13+ 不申请通知权限（FGS 通知不可见，用户失去停止入口）。
+- 影响：`POST_NOTIFICATIONS` 是任务启动硬门槛；被拒时禁止起任务，给出设置指引；QS tile/桌面图标只作兜底。
+
+## D38 确认边界：「谁按下最后一步」
+
+- 日期：2026-12-11
+- 背景：全量确认会把 Agent 变成点一步问一次；完全不确认又可能误发/误删。
+- 选定：系统/用户完成最后一步的桥接（`open_url`、`view_file`、`share_file`、`pick_file`、`save_file`、`compose_sms`、`dial`、`app_install`、`app_uninstall`）不重复确认；Agent 自己执行的不可逆/敏感动作（发送、支付、删除、卸载、覆盖 SAF、白名单 settings、通知回复）必须确认；确认期间全局串行锁；禁止 Agent 操作本 App/系统权限弹窗/确认通知；60s 超时默认拒绝。
+- 被否：只确认写工具（设备动作不在写工具里）；按包名自动放行（支付/银行类不能放）；每个动作都确认（不可用）。
+- 影响：风险分类器只能做启发式，关键词表/支付包列表是长期维护项；漏判由「Agent 不能自我批准 + 全局串行 + 可停止」兜底，不承诺零误判。
+
+## D39 只做无障碍树，不做截图/OCR/坐标点击
+
+- 日期：2026-12-11
+- 背景：当前接的是文本模型，无视觉；截图 + OCR 会引入 MediaProjection、隐私和延迟。
+- 选定：`ui_observe` 只读 `AccessibilityNodeInfo` 树；`ui_act` 只按节点 ref 操作，不做坐标 tap；不申请 `canTakeScreenshot`；游戏/Canvas/Flutter 自绘/FLAG_SECURE 读不到时明确报错。
+- 被否：MediaProjection 截图 + OCR（模型不支持图，链路长）；坐标点击（无视觉就是盲点）；WebView DOM 注入（只对自家 WebView 有效）。
+- 影响：可支持应用边界由无障碍树质量决定；后续若换视觉模型，可加截图工具而不改现有 ref 语义。
+
+## D40 Android App 只做设备 Agent，删 coding 工具/prompt
+
+- 日期：2026-12-11
+- 背景：v2 的 Android 端是 coding agent；用户明确「App 只做设备 Agent」。
+- 选定：Android 用 `DevicePromptBuilder` + `DeviceToolSet`；删除 `bash`、`edit`；保留 `read/write/ls` 作为 workspace 文件工具；桌面 coding 宿主继续用 v2 工具集与 prompt，不受影响。
+- 被否：双模式 coding+device（prompt/工具混淆，模型容易走错）；保留 `bash`（等于给设备开 shell，违背纯 app 层边界）。
+- 影响：`ChatEngineFactory` 必须支持注入工具集/prompt；Android 不再具备代码编辑能力；`:core` 不变。
+
+## D41 文件只做 workspace + SAF，零存储权限
+
+- 日期：2026-12-11
+- 背景：`MANAGE_EXTERNAL_STORAGE` 也读不到 `Android/data`，且权限重、审核风险高；用户只需要自己用。
+- 选定：`read/write/ls` 只操作 App 私有 workspace；外部文件走 SAF tree/URI（`saf_*`、`pick_file`、`save_file`）；`view_file`/`share_file` 用 `content://` + FileProvider + grant；覆盖/删除需确认。
+- 被否：`MANAGE_EXTERNAL_STORAGE`（仍读不到 Android/data）；MediaStore（只覆盖媒体）；root（D36 否掉）。
+- 影响：用户首次用 SAF 要选目录；provider 差异/慢/失败要返回明确错误；不实现文件浏览器 UI。
+
+## D42 QS tile 常驻 + 可选悬浮急停
+
+- 日期：2026-12-11
+- 背景：通知可能被用户划掉或被系统折叠；任务跑飞时需要永远可达的停止入口。
+- 选定：QS tile 常驻（待命打开 App，执行中停止）；悬浮按钮只做 48dp 急停，可选、可拖动、不抢焦点、不参与无障碍树；不做聊天悬浮球。
+- 被否：常驻悬浮聊天球（遮挡、权限重、与 Agent 操作互相干扰）；只靠通知（被划掉后无法停）。
+- 影响：`SYSTEM_ALERT_WINDOW` 为可选能力；未授权时通知 + QS tile 仍可用；悬浮按钮默认关闭，设置里开。
