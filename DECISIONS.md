@@ -119,41 +119,6 @@
   缺失时保留全部历史」。
 - 被否：改为抛错（历史会话文件容错优先）；只改 appender（投影路径仍是丢数据）。
 
-## D13 initialize 幂等与真实 Agent 重建语义
-
-- 背景：core `ChatEngineImpl.initialize()` 每次都 `replaceAgent()`，而 `replaceAgent()` 先 `activeAgent?.abort()`
-  （`ChatEngineImpl.kt:223-227`），会中断进行中的一轮；Android 返回键结束 Activity 后重进时，新 ViewModel 若无条件
-  `initialize()` 会触发 core 侧 abort，把引擎里仍在运行的流打断（PRD §3.6 要求离开页面不中断）。
-- 选定：`ChatViewModel` 仅在 `engine.state.value.sessionId.isBlank()` 时调用 `initialize()`
-  （`ChatViewModel.kt:68-77`），否则只 `refreshSessions()` 并标记 initialized；有回归测试
-  `existing engine session skips initialize and keeps streaming state` 覆盖。
-- 被否：改 core `initialize()` 为幂等（core 公开接口冻结）；让 Activity 常驻不重建 ViewModel（不解决进程内重建）。
-
-## D14 temperature 设置延后
-
-- 背景：issue #6 要求设置页可选温度，但 `AppSettings` 是冻结契约，本轮禁止改 domain/公开签名。
-- 选定：UI 不展示温度设置，请求固定使用 provider 默认；单独开 issue #16 跟踪（需扩 `AppSettings` 契约 + DataStore 持久化 +
-  `SettingsProvider.temperature: Float?` 映射 + 取值校验，属契约变更，须显式评审后再做）。
-- 被否：UI 放一个不落盘的假设置（用户会误以为生效）；直接改冻结 `AppSettings`（违反冻结签名）。
-
-## D15 UI 实现细节决策（导航 / 会话快照 / 二次停止）
-
-- 导航：`AppRoute` + `rememberSaveable` 状态路由，不引入 `navigation-compose`（不新增依赖，3 屏规模足够）；
-  被否：Navigation3（引入依赖并拆 NavHost，收益低）。
-- 会话列表：打开 sheet 时刷新快照，非实时 Flow 订阅；v1 可接受，登记 issue #18。
-- 二次停止关闭会话（PRD §3.6 U2）：本轮未实现，仅 abort（issue #6 只要求 abort）；需产品确认语义后落地，登记 #18。
-- 新增 `MiniPiApplication.kt` + manifest 单行注册：main 上 `AppContainer` 原先无人实例化，进程级引擎需要 Application 持有；
-  属「新文件 + 一行注册」挂点级改动，未改存量逻辑。
-
-## D16 会话投影首条保留 id 保底
-
-- 背景：`SessionProjection` 对最后一条 compaction 若在 entries 中找不到 `firstKeptEntryId`，原实现 `?: entries.size`
-  会把全部历史当作「已被摘要替代」（只剩摘要），属静默丢数据；`SessionAppender` 的 `projectedEntryIds` 对同一缺口用
-  `?: 0`（保留全部），两处语义不一致。
-- 选定：`SessionModels.kt` 改为 `?: 0`，与 appender 语义对齐；由 `SessionProjectionTest`（6 用例）覆盖，含「首条保留 id
-  缺失时保留全部历史」。
-- 被否：改为抛错（历史会话文件容错优先）；只改 appender（投影路径仍是丢数据）。
-
 ## D17 v2 工具链组合：CMP 1.10.3 + Kotlin 2.2.10 + Gradle 9.6
 
 - 日期：2026-12-11
@@ -231,3 +196,106 @@
   会话；两端共用同一状态语义。UI 选中态由该字段驱动。
 - 被否：从 `ChatViewModel` 另开 `currentSessionId: StateFlow`（同样动冻结公共 API，且状态双源）；
   UI 侧用 `sessions` 顺序/最近时间推断（会错标）；不加高亮（违反 FR-14）。
+
+## D25 多智能体角色同族模型
+
+- 日期：2026-12-11
+- 背景：用户明确 v2 全部角色（lead/worker/reviewer）使用同一模型 `ss/deepseek-flash[1m]`；PRD D-v2-8 要求角色模型尽量不同族以避免同源盲区。
+- 选定：**尊重用户指令，同族使用**。补偿手段：每 PR 由固定 reviewer 独立 worktree 复跑门禁 + lead 独立复核 + 逐 PR 前置检查清单 + PRD §2 冻结签名逐字节比对；同源风险如实登记。
+- 被否：为满足形式换用其他模型（违背用户明确指令，且角色分工仍独立）。
+
+## D26 v1 返回键语义修复来源（issue #34）
+
+- 日期：2026-12-11
+- 背景：#26 复核发现 v2 返回键与 v1 三处子行为不一致（未配置保存后应退出而非回聊天、确认弹窗应吞返回、侧栏打开先关侧栏）；根因是 `:ui` 缺返回键表达，app 不能重复 `BackHandler`（FR-6 薄壳 + FR-10 边界）。
+- 选定：建 **issue #34** 在 `:ui` 新增 `internal fun backAction(...)` 纯函数 + `PlatformBackHandler` 消费（SWALLOW > CLOSE_DRAWER > BACK_TO_CHAT > EXIT_APP），#26 合入后回归。
+- 被否：在 `:app` 补 `BackHandler` 重复消费（违反 FR-6/FR-10，与薄壳目标冲突）；不阻塞先合并 #26（会留下契约违反）。
+
+## D27 Windows 最小窗口按 dp 语义钳制
+
+- 日期：2026-12-11
+- 背景：150% 缩放下 `setMinimumSize(Dimension(960,600))` 按物理像素解释，实际最小只有 640×400dp，违反 FR-4。
+- 选定：在 AWT 用户坐标（dp）侧于 `componentResized` 钳制，且在最后一次 resize 后**延迟 120ms 再校正一次**（拖拽期间即时 `setSize` 会被原生尺寸消息覆盖）；不乘 density，不影响默认 1280×820dp。
+- 被否：`minimumSize × density`（会抬高默认窗口、破坏默认尺寸）；仅即时校正（拖拽后仍停在 ~722×233 物理）。
+
+## D28 README 分区写入与合并策略
+
+- 日期：2026-12-11
+- 背景：#25（Windows 段）与 #26（Android 段）并行改 README，存在重叠冲突；#33 又重写了 v2 README 结构。
+- 选定：worker 各写各的「段」以降低冲突；先合并者定结构，后合并者 `git merge origin/main` 并在**保留新版结构**前提下并入自己的小节（#25 的 Windows 小节插入 Android 段后）。
+- 被否：让 worker 全量重写 README（冲突更大）；冻结 README 到全部代码合并后再写（文档落后于 PR）。
+
+## D29 desktop 复用 v1 设置存储（HKCU），数据目录仍在 %APPDATA%
+
+- 日期：2026-12-11
+- 背景：v1 设置存 HKCU `JavaSoft\Prefs\com\mini\pi\settings`（12 键），会话/工作区在 `%APPDATA%\MiniPi\{workspace,sessions}`。
+- 选定：desktop 复用 `PreferencesSettingsStore` 读写同一 HKCU 键，保证 v1→v2 升级后设置不丢；数据目录继续走 `EnginePaths` 的 `%APPDATA%\MiniPi` 布局。
+- 风险（复审 N3，D-v2-18 补记）：`java.util.prefs` 不是 Android 官方 API，`:shared` 中 `PreferencesSettingsStore` 会被打进 APK 但 Android 侧不调用（Android 走 `app` 的 `DataStoreSettingsStore`）；类校验/初始化风险留在 APK 内，后续若 Android 误用需以 lint 或测试兜底，不视为当前阻塞。
+- 被否：把设置迁到 `%APPDATA%\MiniPi\settings.json`（破坏 v1 升级兼容、需迁移逻辑）。
+
+## D30 产物版本常量位置
+
+- 日期：2026-12-11
+- 背景：zip/exe 版本 `2.0.0` 需可追踪，但项目禁止改 `libs.versions.toml`（v2 D-v2-3）。
+- 选定：版本常量放在 `desktop/build.gradle.kts`（`appVersion` / jpackage `--app-version`），与 catalog 解耦并在 PR 注明。
+- 被否：改 toml 增 app 版本（影响全模块依赖解析，违反 D-v2-3）。
+
+## D31 未配置保存行为（N7）留作后续 issue
+
+- 日期：2026-12-11
+- 背景：v1 未配置（apiKey 空）点保存后停留在设置页；v2 `:ui` 当前回聊天页。属于 FR-10 边界语义，不影响 G4 门禁。
+- 选定：#26 不修，登记为后续 issue 候选（与 #18 合并考虑），在 PR body/issue 评论如实标注。
+- 被否：本轮在 `:ui` 加未配置拦截（会扩大 #26 scope、需产品决策「空配置是否允许保存」）。
+
+## D32 LIGHT/SYSTEM 冷启动首帧先深后浅
+
+- 日期：2026-12-11
+- 背景：主题来自 DataStore 异步读取（协程规范禁止同步阻塞读），冷启动首帧只能按默认 DARK 绘制，再切 LIGHT/SYSTEM。
+- 选定：接受该顺序（无白闪，默认深色），在 PR body 与使用文档登记为已知限制；不引入同步读/额外持久化。
+- 被否：`runBlocking` 同步读 DataStore（阻塞启动、违反协程规范）；把主题写入 SharedPreferences 双读（新增双源不一致风险）。
+
+## D33 v2 覆盖率基线沿用 v1 数字
+
+- 日期：2026-12-11
+- 背景：v1 基线 core 94.27%/94.65%/96.35%（branch 41.14% 历史快照）；v2 只新增迁移/UI 代码，不设新硬阈值。
+- 选定：以 v1 数字为对照基线，用 jacoco init script 复测 core；`:ui` 覆盖率如实报告；G7 未覆盖路径逐条列出（设备档、API Key 端到端等）。
+- 被否：强行把 `:ui` 提到 90%（工作量无上限，且大部分为 Compose 渲染代码，边际收益低）。
+- v2 实测（2026-12-11，`:core:jvmTest`/`:shared:test`/`:ui:jvmTest` 全量重跑后 jacoco 汇总，报告在仓库外 `artifacts/v2-gate/coverage/`）：
+  - `:core` 行 94.27%（1564/1659）、分支 74.46%（688/924），与 v1 基线一致；
+  - `:shared` 行 90.10%（355/394）、分支 61.94%（96/155）；纯域类（`AppSettings`/`ThemeMode`/`EnginePaths`/`SettingsKeys`/`BashCommandPolicy`/`ConfirmationBroker`/`ConfirmingTool`/`ToolSetFactory` 及 `PreferencesSettingsStoreKt`）行覆盖 100%，状态层 `shared.domain.impl` 包行覆盖 89.74%（280/312），较 PRD G2 的「状态层 ≥90%」低 0.26pp——如实登记为 v2 偏差，不在文档收尾中改测试；
+  - `:ui` 行 81.11%（2443/3012）、分支 55.98%（496/886），`ui.chat` 76% 为最大缺口，与 D33 原判断一致（Compose 渲染代码为主）。
+
+
+## D34 G6 证据的像素语义
+
+- 日期：2026-12-11
+- 背景：最小窗口验证需区分逻辑像素（截图）与物理像素（`GetWindowRect`）。在 150% DPI 下两者不一致。
+- 选定：截图按逻辑像素记录，物理尺寸用 per-monitor DPI-aware 的 `GetWindowRect` 数值佐证（表格同时给两种数字）；PR 注明证据性质。
+- 被否：只用截图断言（150% 下无法证明物理钳制）；只用 API 数值（缺少可视化证据）。
+
+## DECISIONS ↔ PRD D-v2-* 编号映射（#22 review N6 收敛）
+
+PRD §9 用 `D-v2-N`，本文件用 `DNN`；两者并存，映射如下（其余 D-v2-* 在对应 issue/PR 内直接落地，无独立 DECISIONS 条目）：
+
+| PRD 决策 | 本文件条目 | 说明 |
+|---|---|---|
+| D-v2-1 | D23 | `:shared` 保持纯 Kotlin/JVM（任务名 `:shared:compileKotlin`） |
+| D-v2-2 | D17 | CMP 1.10.3 + Kotlin 2.2.10 实测可用，未触发 1.9.3 降级 |
+| D-v2-5 | D21 | 只打便携 AppImage，关闭 WiX 下载任务 |
+| D-v2-8 | D25 | 三角色同族模型的违例与补偿 |
+| D-v2-10 | D26 | 返回键语义修复（`backAction` + `PlatformBackHandler`） |
+| D-v2-17 | D29 | desktop 复用 v1 HKCU 设置，v1→v2 不丢配置 |
+| D-v2-20 | D24 | `ChatUiState.currentSessionId` 加性扩展 |
+
+## PRD 外决策清单（issue #27 收尾，2026-12-11）
+
+1. LIGHT/SYSTEM 冷启动首帧先深后浅（D32，Android FR-4 已知限制）。
+2. 未配置保存后回聊天页 vs v1 停留设置页（D31，留 issue）。
+3. `sessions/` 等目录仍参与 Android 自动备份（v1 契约未改；仅 `datastore/` 按 FR-21 排除）。
+4. app 侧只保留 5 个单测（`ChatViewModelTest` 21 用例迁 `:ui`，FR-20 薄壳的预期结果）。
+5. desktop `runtimeOnly kotlinx-coroutines-swing`（`:ui` 依赖 `Dispatchers.Main.immediate`；catalog 已声明版本，未改 toml）。
+6. zip 首次冷启动可能 >3s（杀软扫描 JRE），warm 启动 ≤2s 达标。
+7. zip 用 jpackage 打包（JDK21）+ Gradle 构建（JDK25）；jpackage 规范上不保证产物字节可复现（含时间戳等元数据），但本环境本轮独立复跑 exe/zip sha256 逐字节一致（见 PR #37 证据），以本轮 sha256 为准。
+8. G6 最小窗口证据为逻辑像素截图 + 物理 rect 数值双证（D34）。
+9. 三角色同族模型（D25）。
+10. v1 的 `datastore/` 备份排除依赖 Android backup XML（无 OS 级 verify，静态证据为据）。

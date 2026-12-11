@@ -30,9 +30,10 @@ baseUrl 指向任意 OpenAI 兼容 `/chat/completions` 端点）。保存后进�
 
 ## 关闭行为
 
-关闭窗口即退出应用：内核先结束正在运行的 `bash` 子进程（Windows 上以
-`taskkill /F /T` 结束整棵进程树），再关闭会话与协程，然后退出。正常关闭后不应残留
-`MiniPi.exe` / `javaw.exe` 进程。
+关闭窗口即退出应用：代码路径上内核先结束正在运行的 `bash` 子进程（Windows 上以
+`taskkill /F /T` 结束整棵进程树），再关闭会话与协程，然后退出。G6 已实测**空闲关窗**
+（无运行中任务）后不残留 `MiniPi.exe` / `javaw.exe`；**运行中 bash 任务的关窗 kill 未实机
+验证**，属已知残余风险（PRD §11.1，后续 issue 跟踪）。
 
 ## 从源码构建（开发机）
 
@@ -55,6 +56,9 @@ $env:GRADLE_OPTS = "-Dorg.gradle.java.installations.auto-download=false"
 
 ## 已知限制
 
+- 新解压 zip 的**首次冷启动**可能超过 3 秒（实测 5.4–6.6s），主要耗时在杀软扫描自带的解压 JRE；
+  同一目录再次启动（warm）约 1.7–2.0s。G6 的 3 秒门槛按 warm 启动判定，冷启动数字如实登记。
 - 只提供 Windows x64 便携版（`AppImage`）：没有 MSI/EXE 安装器、没有代码签名、没有自动更新。
 - 未提供 Linux / macOS 产物，也未做多窗口与窗口尺寸记忆（每次启动 1280×820 dp）。
 - 桌面端主题跟随设置；`system`（跟随系统）在桌面端按深色处理（与移动端一致的兜底策略）。
+  主题从设置异步读取，`LIGHT`/`SYSTEM` 冷启动首帧可能先按深色绘制再切换。

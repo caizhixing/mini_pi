@@ -28,7 +28,7 @@ engine 装配与系统窗口外观（edge-to-edge / 系统栏 / WindowInsets）�
 flowchart TB
     subgraph APP[":app — Android 薄壳"]
         direction TB
-        ACT["MainActivity<br/>setContent { MiniPiApp(engine) }"]
+        ACT["MainActivity<br/>MiniPiAppChrome + MiniPiApp(engine)"]
         CONTAINER["AppContainer<br/>ChatEngineFactory + DataStoreSettingsStore"]
         ACT --> CONTAINER
     end
@@ -100,12 +100,21 @@ $env:GRADLE_OPTS = "-Dorg.gradle.java.installations.auto-download=false"
 .\gradlew.bat :app:assembleDebug --offline --console=plain      # 打包 Android APK
 .\gradlew.bat :app:compileDebugKotlin --offline --console=plain # 只编译 Android 薄壳与共享 UI
 .\gradlew.bat :core:compileKotlinJvm --offline --console=plain  # 只编译内核
-.\gradlew.bat :ui:jvmTest --offline --console=plain             # 共享 UI 单测
+.\gradlew.bat :shared:test --offline --console=plain            # 共享域层单测
+.\gradlew.bat :ui:jvmTest --offline --console=plain             # 共享 UI 单测 + 截图测试
 ```
 
-APK 产物：`app/build/outputs/apk/debug/app-debug.apk`。
+Windows 产物另需 JDK 21 供 jpackage 使用（`MINIPI_JDK_HOME` 指定），见下方 Windows 桌面版。
 
-安装后进入 App 设置页配置 **API Key、baseUrl、模型名**（默认 `deepseek-chat`，
+### 产物获取
+
+构建产物默认输出到仓库外的 `artifacts/` 目录（默认取仓库父目录，可用 `MINIPI_ARTIFACTS_DIR` 覆盖），不提交进 git：
+
+- Android APK：`app/build/outputs/apk/debug/app-debug.apk`（集成门禁会复制到 `artifacts/v2-apk/`）。
+- Windows 便携 zip：`artifacts/MiniPi-windows-x64-2.0.0.zip`，解压后双击 `MiniPi\MiniPi.exe` 即可运行，无需安装 JDK。
+- 桌面分发目录（未压缩）：`desktop/build/compose/binaries/main/app/MiniPi/`。
+
+APK 安装后进入 App 设置页配置 **API Key、baseUrl、模型名**（默认 `deepseek-chat`，
 baseUrl 指向任意 OpenAI 兼容 `/chat/completions` 端点），即可在聊天页发起任务。
 
 v2 起默认深色主题（`theme_mode` 可切 `DARK`/`LIGHT`/`SYSTEM`），系统栏图标随解析后的主题切换
@@ -120,7 +129,7 @@ v2 起默认深色主题（`theme_mode` 可切 `DARK`/`LIGHT`/`SYSTEM`），系�
   解压后双击 `MiniPi\MiniPi.exe` 启动；标题 `MiniPi`，初始窗口 1280×820 dp（最小 960×600 dp）。
 - 数据目录：`%APPDATA%\MiniPi\workspace`（工作区）与 `%APPDATA%\MiniPi\sessions`（会话 JSONL）；
   设置写入 `HKCU\Software\JavaSoft\Prefs\com\mini\pi\settings`。
-- 关闭窗口即退出，内核会先结束正在运行的 `bash` 子进程；正常关闭后无残留进程。
+- 关闭窗口即退出；代码路径上内核会先结束正在运行的 `bash` 子进程（`ChatEngineImpl.close()` → `JvmShell.killAll()`，Windows 用 `taskkill /F /T`）。G6 已实测空闲关窗无 `MiniPi.exe`/`javaw.exe` 残留；**运行中 bash 任务关窗 kill 未实机验证**（见 PRD §11.1 与 docs/usage-windows.md）。
 - 构建：`.\gradlew.bat :desktop:packagePortableZip --offline --console=plain`（jpackage 用 JDK 21，
   通过 `MINIPI_JDK_HOME` 指定）。详细说明（SmartScreen、离线构建、限制）见
   [docs/usage-windows.md](docs/usage-windows.md)。
@@ -146,17 +155,30 @@ app 层另有只读模式（只读工具可用，写/危险命令被拒绝）。
 
 ```powershell
 .\gradlew.bat :core:jvmTest --offline --console=plain            # 内核单测（147 tests）
-.\gradlew.bat :ui:jvmTest --offline --console=plain              # 共享 UI 单测
-.\gradlew.bat :shared:test --offline --console=plain             # 共享域层单测
-.\gradlew.bat :app:testDebugUnitTest --offline --console=plain   # Android 薄壳单测（3 tests）
+.\gradlew.bat :ui:jvmTest --offline --console=plain              # 共享 UI 单测（60 tests，含截图）
+.\gradlew.bat :shared:test --offline --console=plain             # 共享域层单测（32 tests）
+.\gradlew.bat :app:testDebugUnitTest --offline --console=plain   # Android 薄壳单测（5 tests）
 .\gradlew.bat :app:assembleDebug --offline --console=plain       # 集成门禁（APK 打包）
 ```
 
-单测使用 fake provider / 假时钟 / 临时工作区，不需要真实 API Key。核心行覆盖约 94%
-（`commonMain` 纯逻辑约 95%，状态层 Agent/AgentLoop 等 ≥94%）。
+单测使用 fake provider / 假时钟 / 临时工作区，不需要真实 API Key。jacoco 行覆盖
+（G1–G3 同期产物，报告在仓库外 `artifacts/v2-gate/coverage/`）：
+
+| 模块 | tests | 行覆盖 | 分支覆盖 |
+| --- | --- | --- | --- |
+| `:core` | 147 | 94.27%（1564/1659） | 74.46% |
+| `:shared` | 32 | 90.10%（355/394） | 61.94% |
+| `:ui` | 60 | 81.11%（2443/3012） | 55.98% |
+
+`:shared` 的纯域类（`AppSettings`/`ThemeMode`/`EnginePaths`/`BashCommandPolicy`/
+`ConfirmationBroker`/`ConfirmingTool`/`ToolSetFactory`）行覆盖 100%；状态层
+`domain.impl` 包行覆盖 89.74%（距 PRD G2 的 ≥90% 差 0.26pp，已在 DECISIONS D33 登记 v2 偏差）。
 
 ## 限制
 
+- LIGHT/SYSTEM 主题冷启动首帧先按深色绘制再切换（`D32`）：主题来自异步读 DataStore，首帧只能按默认
+  DARK 渲染，避免白闪但存在一帧深色。
 - Android 未在真机/模拟器验证：系统栏随主题切换（FR-20）、备份规则实际生效（FR-21）、
   APK 安装启动都只有编译与静态检查证据；instrumented test 不在当前门禁内。
+- 桌面 G6 只验证本机 Windows 11 / 150% DPI 环境（冷启动数字见 usage-windows 已知限制）。
 - 压缩只有一层（新压缩覆盖旧摘要），未做分层摘要。
