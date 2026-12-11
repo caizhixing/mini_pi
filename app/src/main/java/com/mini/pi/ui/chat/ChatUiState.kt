@@ -5,7 +5,7 @@ import com.mini.pi.core.ConfirmationRequest
 import com.mini.pi.core.ErrorCategory
 import com.mini.pi.core.MessageRole
 import com.mini.pi.core.SessionSummary
-import com.mini.pi.domain.AppSettings
+import com.mini.pi.shared.domain.AppSettings
 
 data class ChatUiState(
     val initialized: Boolean = false,

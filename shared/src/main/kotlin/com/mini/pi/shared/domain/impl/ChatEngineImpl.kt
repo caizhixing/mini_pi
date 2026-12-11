@@ -1,4 +1,4 @@
-package com.mini.pi.domain.impl
+package com.mini.pi.shared.domain.impl
 
 import com.mini.pi.core.Agent
 import com.mini.pi.core.AgentConfig
@@ -19,9 +19,9 @@ import com.mini.pi.core.Shell
 import com.mini.pi.core.TokenEstimator
 import com.mini.pi.core.Workspace
 import com.mini.pi.core.tool.AgentTool
-import com.mini.pi.domain.AppSettings
-import com.mini.pi.domain.ChatEngine
-import com.mini.pi.domain.SettingsStore
+import com.mini.pi.shared.domain.AppSettings
+import com.mini.pi.shared.domain.ChatEngine
+import com.mini.pi.shared.domain.SettingsStore
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -35,7 +35,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-class ChatEngineImpl(
+internal class ChatEngineImpl(
     private val settingsStore: SettingsStore,
     private val workspace: Workspace,
     private val shell: Shell,
@@ -45,6 +45,7 @@ class ChatEngineImpl(
     sessionsDir: File,
     private val clock: Clock,
     parentScope: CoroutineScope,
+    private val osName: String = System.getProperty("os.name") ?: "Android",
 ) : ChatEngine {
     private val engineScope = CoroutineScope(parentScope.coroutineContext + SupervisorJob(parentScope.coroutineContext[Job]))
     private val sessionRepository = SessionRepository(sessionsDir, workspace.rootPath, clock)
@@ -213,7 +214,7 @@ class ChatEngineImpl(
     private suspend fun buildSystemPrompt(settings: AppSettings): String {
         val environment = EnvironmentInfo(
             cwd = workspace.rootPath,
-            os = System.getProperty("os.name") ?: "Android",
+            os = osName,
             date = clock.nowIso().take(10),
             extraInstructions = settings.extraInstructions.takeIf { it.isNotBlank() },
         )

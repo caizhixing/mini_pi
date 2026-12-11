@@ -27,7 +27,7 @@ import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.material3.LocalContentColor
-import com.mini.pi.domain.AppSettings
+import com.mini.pi.shared.domain.AppSettings
 
 internal data class SettingsDraft(
     val baseUrl: String,

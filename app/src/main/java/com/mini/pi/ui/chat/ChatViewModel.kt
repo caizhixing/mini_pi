@@ -8,8 +8,8 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.mini.pi.core.AgentEvent
 import com.mini.pi.core.ConfirmationDecision
 import com.mini.pi.core.ConfirmationRequest
-import com.mini.pi.domain.AppSettings
-import com.mini.pi.domain.ChatEngine
+import com.mini.pi.shared.domain.AppSettings
+import com.mini.pi.shared.domain.ChatEngine
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow

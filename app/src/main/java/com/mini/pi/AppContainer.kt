@@ -2,16 +2,11 @@ package com.mini.pi
 
 import android.content.Context
 import androidx.datastore.preferences.preferencesDataStore
-import com.mini.pi.core.SystemClock
-import com.mini.pi.core.compact.PicoCompactor
-import com.mini.pi.core.platform.JvmShell
-import com.mini.pi.core.platform.JvmWorkspace
-import com.mini.pi.core.prompt.PicoPromptBuilder
-import com.mini.pi.core.provider.OpenAiProvider
-import com.mini.pi.domain.ChatEngine
-import com.mini.pi.domain.SettingsStore
-import com.mini.pi.domain.impl.ChatEngineImpl
-import com.mini.pi.domain.impl.DataStoreSettingsStore
+import com.mini.pi.data.DataStoreSettingsStore
+import com.mini.pi.shared.domain.ChatEngine
+import com.mini.pi.shared.domain.ChatEngineFactory
+import com.mini.pi.shared.domain.EnginePaths
+import com.mini.pi.shared.domain.SettingsStore
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -24,21 +19,15 @@ import kotlinx.coroutines.SupervisorJob
 class AppContainer(context: Context) {
     private val filesDir: File = context.applicationContext.filesDir
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val workspace = JvmWorkspace(File(filesDir, WORKSPACE_DIR).apply { mkdirs() })
-    private val sessionsDir = File(filesDir, SESSIONS_DIR).apply { mkdirs() }
     private val settingsStore: SettingsStore = DataStoreSettingsStore(context.applicationContext.settingsDataStore)
-
-    val engine: ChatEngine = ChatEngineImpl(
-        settingsStore = settingsStore,
-        workspace = workspace,
-        shell = JvmShell(workspace.rootPath),
-        providerFactory = { settings -> OpenAiProvider(settings.baseUrl, settings.apiKey, settings.model) },
-        compactorFactory = { provider, settings -> PicoCompactor(provider, settings.model) },
-        promptBuilderFactory = { environment -> PicoPromptBuilder(workspace, environment) },
-        sessionsDir = sessionsDir,
-        clock = SystemClock,
-        parentScope = scope,
+    private val paths = EnginePaths(
+        dataDir = filesDir,
+        workspaceDir = File(filesDir, WORKSPACE_DIR).apply { mkdirs() },
+        sessionsDir = File(filesDir, SESSIONS_DIR).apply { mkdirs() },
+        osName = System.getProperty("os.name") ?: "Android",
     )
+
+    val engine: ChatEngine = ChatEngineFactory.create(paths, settingsStore, scope)
 
     private companion object {
         const val WORKSPACE_DIR = "workspace"
