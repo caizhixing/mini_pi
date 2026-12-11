@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.Dp
 import com.mini.pi.shared.domain.AppSettings
+import com.mini.pi.ui.LocalCapabilityCenterOpener
 import com.mini.pi.ui.common.PiIconButton
 import com.mini.pi.ui.common.PiIcons
 import com.mini.pi.ui.common.PiPill
@@ -49,6 +50,7 @@ internal fun SettingsScreen(
     contentMaxWidth: Dp = MiniPiSizes.settingsMaxWidth,
 ) {
     val colors = LocalMiniPiColors.current
+    val openCapabilityCenter = LocalCapabilityCenterOpener.current
     var draft by remember(settings) { mutableStateOf(SettingsDraft.from(settings)) }
     var saved by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
@@ -69,6 +71,7 @@ internal fun SettingsScreen(
             contentMaxWidth = contentMaxWidth,
             onApiKeyVisibilityChange = { apiKeyVisible = !apiKeyVisible },
             onDraftChange = { draft = it },
+            onOpenCapabilityCenter = openCapabilityCenter,
             modifier = Modifier.weight(1f).fillMaxWidth(),
         )
         SettingsSaveBar(
@@ -95,6 +98,7 @@ private fun SettingsContent(
     contentMaxWidth: Dp,
     onApiKeyVisibilityChange: () -> Unit,
     onDraftChange: (SettingsDraft) -> Unit,
+    onOpenCapabilityCenter: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     Box(
@@ -108,6 +112,9 @@ private fun SettingsContent(
                 .padding(horizontal = MiniPiSpacing.lg, vertical = MiniPiSpacing.md),
             verticalArrangement = Arrangement.spacedBy(MiniPiSpacing.md),
         ) {
+            if (onOpenCapabilityCenter != null) {
+                CapabilityCenterSection(onOpen = onOpenCapabilityCenter)
+            }
             ConnectionSection(
                 draft = draft,
                 apiKeyVisible = apiKeyVisible,
@@ -121,6 +128,19 @@ private fun SettingsContent(
             SafetySection(draft = draft, onDraftChange = onDraftChange)
             AppearanceSection(draft = draft, onDraftChange = onDraftChange)
         }
+    }
+}
+
+@Composable
+private fun CapabilityCenterSection(onOpen: () -> Unit) {
+    val colors = LocalMiniPiColors.current
+    SettingsSectionCard(title = "设备能力") {
+        Text(
+            text = "查看通知、无障碍等 10 项能力的授权与生效状态，并前往系统设置开启。",
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.textSecondary,
+        )
+        PiTextButton(text = "打开能力中心", onClick = onOpen)
     }
 }
 

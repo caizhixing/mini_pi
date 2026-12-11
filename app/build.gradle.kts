@@ -43,6 +43,7 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.graphics)
+    implementation(libs.androidx.compose.material3)
     // 版本由 compose BOM 管理；外壳只用 Box/WindowInsets，:ui 不转发自身的 foundation 依赖。
     implementation("androidx.compose.foundation:foundation")
     implementation(libs.kotlinx.coroutines.android)

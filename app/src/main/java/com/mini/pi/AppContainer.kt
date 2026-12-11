@@ -5,11 +5,19 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.mini.pi.core.platform.JvmWorkspace
 import com.mini.pi.core.tool.AgentTool
 import com.mini.pi.data.DataStoreSettingsStore
+import com.mini.pi.device.AccessibilityCapabilityProbe
+import com.mini.pi.device.AndroidCapabilitySources
+import com.mini.pi.device.CapabilityCenterViewModel
+import com.mini.pi.device.CapabilityRegistry
+import com.mini.pi.device.CapabilityRegistryView
 import com.mini.pi.device.DataStoreDeviceSettingsStore
 import com.mini.pi.device.DevicePromptBuilder
 import com.mini.pi.device.DeviceSettingsStore
 import com.mini.pi.device.DeviceToolSet
 import com.mini.pi.device.DeviceToolSetFactory
+import com.mini.pi.device.PicoAccessibilityService
+import com.mini.pi.device.PlatformCapabilityProbe
+import com.mini.pi.device.SettingsAccessibilityEnabledSource
 import com.mini.pi.shared.domain.ChatEngine
 import com.mini.pi.shared.domain.ChatEngineFactory
 import com.mini.pi.shared.domain.EnginePaths
@@ -19,6 +27,7 @@ import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /**
  * 手工装配入口：Activity 层只依赖 [engine]。
@@ -40,6 +49,21 @@ class AppContainer(context: Context) {
     val deviceSettingsStore: DeviceSettingsStore =
         DataStoreDeviceSettingsStore(context.applicationContext.deviceSettingsDataStore)
 
+    private val capabilityRegistry = CapabilityRegistry(
+        probes = listOf(
+            AccessibilityCapabilityProbe(
+                enabledSource = SettingsAccessibilityEnabledSource(context.applicationContext),
+                connectionState = PicoAccessibilityService.connectionState,
+            ),
+            PlatformCapabilityProbe(AndroidCapabilitySources(context.applicationContext)),
+        ),
+    )
+    private val capabilityView = CapabilityRegistryView(capabilityRegistry)
+    val capabilityCenterViewModel = CapabilityCenterViewModel(
+        registry = capabilityRegistry,
+        scope = scope,
+    )
+
     val engine: ChatEngine = ChatEngineFactory.create(
         paths = paths,
         settingsStore = settingsStore,
@@ -51,7 +75,11 @@ class AppContainer(context: Context) {
     )
 
     private fun deviceTools(gate: ToolGateProvider): List<AgentTool> =
-        DeviceToolSetFactory.create(workspace, capabilities = null, gateProvider = gate)
+        DeviceToolSetFactory.create(workspace, capabilities = capabilityView, gateProvider = gate)
+
+    init {
+        scope.launch(Dispatchers.Default) { capabilityRegistry.refresh() }
+    }
 
     private companion object {
         const val WORKSPACE_DIR = "workspace"
