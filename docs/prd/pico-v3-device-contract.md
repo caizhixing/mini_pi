@@ -181,10 +181,10 @@ object DeviceIntents {
 
 ### V3-10 DeviceToolSet + DevicePrompt + 工厂接线
 
-- [ ] Android `AppContainer` 用 `ChatEngineFactory.create(..., workspace, shell, toolFactory, promptBuilderFactory)`，不注册 `bash/edit` —— `AppContainerTest`（或编译期断言 + `DeviceToolSetTest`）
-- [ ] `DeviceToolSet` 默认只含 `read`/`write`/`ls`/`device_capabilities` —— `DeviceToolSetTest.defaultNames`
-- [ ] `DevicePromptBuilder` 的 prompt 含「先观察再操作、优先 app_launch/open_url/compose、危险动作确认、不操作自己」四句 —— `DevicePromptBuilderTest.containsSafetyRules`
-- [ ] 桌面 `:desktop` 仍走默认工厂，工具集含 `bash/edit` —— `ChatEngineFactoryTest.defaultToolsUnchanged`（共享）
+- [x] Android `AppContainer` 用 `ChatEngineFactory.create(..., workspace, shell, toolFactory, promptBuilderFactory)`，不注册 `bash/edit` —— `AppContainerTest`（或编译期断言 + `DeviceToolSetTest`）
+- [x] `DeviceToolSet` 默认只含 `read`/`write`/`ls`/`device_capabilities` —— `DeviceToolSetTest.defaultNames`
+- [x] `DevicePromptBuilder` 的 prompt 含「先观察再操作、优先 app_launch/open_url/compose、危险动作确认、不操作自己」四句 —— `DevicePromptBuilderTest.containsSafetyRules`
+- [x] 桌面 `:desktop` 仍走默认工厂，工具集含 `bash/edit` —— `ChatEngineFactoryTest.defaultToolsUnchanged`（共享）
 
 ### V3-03 待命通知 + QS tile + Boot
 
