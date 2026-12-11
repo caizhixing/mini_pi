@@ -33,6 +33,14 @@ kotlin {
             implementation("org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-compose:2.9.6")
             implementation("org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose:2.9.6")
         }
+        androidMain.dependencies {
+            implementation(libs.androidx.activity.compose)
+        }
+        jvmTest.dependencies {
+            implementation(libs.junit)
+            implementation(libs.kotlinx.coroutines.test)
+            implementation(compose.desktop.currentOs)
+        }
     }
 }
 
