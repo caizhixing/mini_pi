@@ -6,6 +6,7 @@ import com.mini.pi.core.Clock
 import com.mini.pi.core.ConfirmationDecision
 import com.mini.pi.core.ConfirmationRequest
 import com.mini.pi.core.SessionSummary
+import com.mini.pi.shared.device.CapabilityState
 import com.mini.pi.shared.domain.AppSettings
 import com.mini.pi.shared.domain.ChatEngine
 import kotlinx.coroutines.CompletableDeferred
@@ -23,17 +24,15 @@ internal class FakeClock(var nowMillis: Long = 1_000L) : Clock {
 }
 
 internal class RecordingCallbacks : AgentServiceCallbacks {
-    var canStart = true
     var foregroundStarts = 0
     var foregroundStops = 0
     var idleCount = 0
     var blankIgnoredCount = 0
     var taskBlockedCount = 0
     var stopServiceCount = 0
+    val blockedStates = mutableListOf<CapabilityState>()
     val outcomes = mutableListOf<TaskOutcome>()
     val errors = mutableListOf<String>()
-
-    override fun canStartTask(): Boolean = canStart
 
     override fun startForeground() {
         foregroundStarts += 1
@@ -55,8 +54,9 @@ internal class RecordingCallbacks : AgentServiceCallbacks {
         blankIgnoredCount += 1
     }
 
-    override fun onTaskStartBlocked() {
+    override fun onTaskStartBlocked(state: CapabilityState) {
         taskBlockedCount += 1
+        blockedStates += state
     }
 
     override fun onError(message: String) {
@@ -151,10 +151,12 @@ internal fun newController(
     scope: kotlinx.coroutines.CoroutineScope,
     budget: TaskBudget = TaskBudget(),
     clock: FakeClock = FakeClock(),
+    gate: () -> TaskStartDecision = { TaskStartDecision.Allowed },
 ): AgentServiceController = AgentServiceController(
     engine = engine,
     budget = budget,
     clock = clock,
+    gate = gate,
     callbacks = callbacks,
     scope = scope,
 )

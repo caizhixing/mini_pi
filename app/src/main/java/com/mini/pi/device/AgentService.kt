@@ -16,6 +16,7 @@ import com.mini.pi.MainActivity
 import com.mini.pi.MiniPiApplication
 import com.mini.pi.R
 import com.mini.pi.core.SystemClock
+import com.mini.pi.shared.device.CapabilityState
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -50,6 +51,7 @@ class AgentService : Service() {
             engine = container.engine,
             budget = TaskBudget(),
             clock = SystemClock,
+            gate = { TaskStartGate.evaluate(hasNotificationPermission(this@AgentService)) },
             callbacks = callbacks(),
             scope = serviceScope,
         )
@@ -91,10 +93,6 @@ class AgentService : Service() {
     }
 
     private fun callbacks(): AgentServiceCallbacks = object : AgentServiceCallbacks {
-        override fun canStartTask(): Boolean =
-            TaskStartGate.evaluate(hasNotificationPermission(this@AgentService)) ==
-                TaskStartDecision.Allowed
-
         override fun startForeground() = promoteToForeground()
 
         override fun stopForeground() = stopForeground(Service.STOP_FOREGROUND_REMOVE)
@@ -109,8 +107,8 @@ class AgentService : Service() {
             Log.w(TAG, "丢弃空任务文本")
         }
 
-        override fun onTaskStartBlocked() {
-            Log.w(TAG, "缺少通知权限，拒绝启动任务")
+        override fun onTaskStartBlocked(state: CapabilityState) {
+            Log.w(TAG, "拒绝启动任务：${state.capability} ${state.detail}")
         }
 
         override fun onError(message: String) = postError(message)

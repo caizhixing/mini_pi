@@ -6,6 +6,7 @@ import com.mini.pi.core.Clock
 import com.mini.pi.core.ErrorCategory
 import com.mini.pi.core.MessageRole
 import com.mini.pi.core.StopReason
+import com.mini.pi.shared.device.CapabilityState
 import com.mini.pi.shared.domain.ChatEngine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -15,7 +16,7 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 
 interface AgentServiceCallbacks {
-    fun canStartTask(): Boolean
+    fun onTaskStartBlocked(state: CapabilityState)
 
     fun startForeground()
 
@@ -26,8 +27,6 @@ interface AgentServiceCallbacks {
     fun saveOutcome(outcome: TaskOutcome)
 
     fun onBlankInputIgnored()
-
-    fun onTaskStartBlocked()
 
     fun onError(message: String)
 
@@ -43,6 +42,7 @@ class AgentServiceController(
     private val engine: ChatEngine,
     private val budget: TaskBudget,
     private val clock: Clock,
+    private val gate: () -> TaskStartDecision,
     private val callbacks: AgentServiceCallbacks,
     private val scope: CoroutineScope,
 ) {
@@ -73,11 +73,13 @@ class AgentServiceController(
             return
         }
         when (phase) {
-            Phase.IDLE -> if (callbacks.canStartTask()) {
-                beginTask(command)
-            } else {
-                callbacks.onTaskStartBlocked()
-                callbacks.stopService()
+            Phase.IDLE -> when (val decision = gate()) {
+                TaskStartDecision.Allowed -> beginTask(command)
+                is TaskStartDecision.Needs -> {
+                    callbacks.onTaskStartBlocked(decision.state)
+                    callbacks.showIdleNotification()
+                    callbacks.stopService()
+                }
             }
             Phase.RUNNING -> engine.steer(command)
         }

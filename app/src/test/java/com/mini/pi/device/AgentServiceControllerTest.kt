@@ -4,6 +4,9 @@ import com.mini.pi.core.AgentEvent
 import com.mini.pi.core.ChatMessage
 import com.mini.pi.core.ErrorCategory
 import com.mini.pi.core.StopReason
+import com.mini.pi.shared.device.Capability
+import com.mini.pi.shared.device.CapabilityState
+import com.mini.pi.shared.device.CapabilityStatus
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -126,11 +129,21 @@ class AgentServiceControllerTest {
     }
 
     @Test
-    fun startBlockedWithoutNotificationPermission() = runTest(UnconfinedTestDispatcher()) {
+    fun gateBlocksStart() = runTest(UnconfinedTestDispatcher()) {
         val engine = FakeChatEngine()
         val callbacks = RecordingCallbacks()
-        callbacks.canStart = false
-        val controller = newController(engine, callbacks, backgroundScope)
+        val needed = CapabilityState(
+            capability = Capability.POST_NOTIFICATIONS,
+            status = CapabilityStatus.MISSING,
+            effective = false,
+            detail = "notification permission required before task start",
+        )
+        val controller = newController(
+            engine = engine,
+            callbacks = callbacks,
+            scope = backgroundScope,
+            gate = { TaskStartDecision.Needs(needed) },
+        )
         controller.start()
         controller.onServiceCreated()
 
@@ -141,6 +154,8 @@ class AgentServiceControllerTest {
         assertFalse(TileRuntime.running.value)
         assertEquals(0, callbacks.foregroundStarts)
         assertEquals(1, callbacks.taskBlockedCount)
+        assertEquals(listOf(needed), callbacks.blockedStates)
+        assertEquals(2, callbacks.idleCount)
         assertEquals(1, callbacks.stopServiceCount)
         assertTrue(callbacks.outcomes.isEmpty())
     }
