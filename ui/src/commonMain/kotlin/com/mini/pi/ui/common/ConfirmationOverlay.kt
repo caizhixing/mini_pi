@@ -36,6 +36,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import com.mini.pi.core.ConfirmationDecision
 import com.mini.pi.core.ConfirmationRequest
+import com.mini.pi.ui.platform.PlatformBackHandler
 import com.mini.pi.ui.theme.LocalMiniPiColors
 import com.mini.pi.ui.theme.MiniPiShapes
 import com.mini.pi.ui.theme.MiniPiSizes
@@ -48,6 +49,7 @@ internal fun ConfirmationOverlay(
     onResolve: (String, ConfirmationDecision) -> Unit,
 ) {
     if (request == null) return
+    PlatformBackHandler(enabled = true) {}
     val colors = LocalMiniPiColors.current
     Box(Modifier.fillMaxSize().background(colors.scrim)) {
         Box(
