@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.IBinder
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.RemoteInput
 import com.mini.pi.MainActivity
 import com.mini.pi.MiniPiApplication
@@ -51,7 +52,7 @@ class AgentService : Service() {
             engine = container.engine,
             budget = TaskBudget(),
             clock = SystemClock,
-            gate = { TaskStartGate.evaluate(hasNotificationPermission(this@AgentService)) },
+            gate = { TaskStartGate.evaluate(notificationsAllowed()) },
             callbacks = callbacks(),
             scope = serviceScope,
         )
@@ -91,6 +92,9 @@ class AgentService : Service() {
         serviceScope.cancel()
         super.onDestroy()
     }
+
+    private fun notificationsAllowed(): Boolean =
+        hasNotificationPermission(this) && NotificationManagerCompat.from(this).areNotificationsEnabled()
 
     private fun callbacks(): AgentServiceCallbacks = object : AgentServiceCallbacks {
         override fun startForeground() = promoteToForeground()
@@ -191,3 +195,4 @@ class AgentService : Service() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
     }
 }
+
