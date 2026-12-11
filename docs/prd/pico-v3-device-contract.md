@@ -204,18 +204,18 @@ object DeviceIntents {
 
 ### V3-04 AgentService + FGS + 任务生命周期
 
-- [ ] 收到 `ACTION_SEND_TASK` 后 5s 内 `startForeground`，`newSession()` 后 `send(text)` —— `AgentServiceControllerTest.startTask`
-- [ ] 执行中收到 `ACTION_SEND_TASK` 走 `steer`，不新建 session —— `AgentServiceControllerTest.steerWhileRunning`
-- [ ] `ACTION_STOP_TASK` 调用 `abort()`，FGS 停止，通知回待命 —— `AgentServiceControllerTest.stop`
-- [ ] 超过 `maxTaskSteps` 或 `maxTaskDurationMs` 自动 `abort()` 并显示一条错误 —— `TaskBudgetTest.stepsAndDuration`
-- [ ] 任务结束/异常时写 `TaskOutcome`，只保留最近一次；进程被杀后不自动重启 —— `TaskOutcomeStoreTest.noAutoResume`
+- [x] 收到 `ACTION_SEND_TASK` 后 5s 内 `startForeground`，`newSession()` 后 `send(text)` —— `AgentServiceControllerTest.startTask`
+- [x] 执行中收到 `ACTION_SEND_TASK` 走 `steer`，不新建 session —— `AgentServiceControllerTest.steerWhileRunning`
+- [x] `ACTION_STOP_TASK` 调用 `abort()`，FGS 停止，通知回待命 —— `AgentServiceControllerTest.stop`
+- [x] 超过 `maxTaskSteps` 或 `maxTaskDurationMs` 自动 `abort()` 并显示一条错误 —— `TaskBudgetTest.stepsAndDuration`
+- [x] 任务结束/异常时写 `TaskOutcome`，只保留最近一次；进程被杀后不自动重启 —— `TaskOutcomeStoreTest.noAutoResume`
 
 ### V3-02 能力中心 + Onboarding
 
-- [ ] 列表显示 10 个能力及 `Granted/Effective/Missing`；缺能力显示下一步 —— `CapabilityCenterViewModelTest.states`
-- [ ] 每个「去开启」映射到正确系统设置 Intent；未知能力不崩溃 —— `CapabilityIntentTest.targets`
-- [ ] 从设置页返回后 `onResume` 重新 `refresh()`，状态更新 —— `CapabilityCenterViewModelTest.refreshOnResume`
-- [ ] 通知权限被拒时禁止启动任务，并显示 `needs(POST_NOTIFICATIONS)` —— `CapabilityCenterViewModelTest.blocksTask`
+- [x] 列表显示 10 个能力及 `Granted/Effective/Missing`；缺能力显示下一步 —— `CapabilityCenterViewModelTest.states`
+- [x] 每个「去开启」映射到正确系统设置 Intent；未知能力不崩溃 —— `CapabilityIntentTest.targets`
+- [x] 从设置页返回后 `onResume` 重新 `refresh()`，状态更新 —— `CapabilityCenterViewModelTest.refreshOnResume`
+- [x] 通知权限被拒时禁止启动任务，并显示 `needs(POST_NOTIFICATIONS)` —— `CapabilityCenterViewModelTest.blocksTask`
 
 ## 5. 测试策略
 
