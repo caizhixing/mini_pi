@@ -1,5 +1,6 @@
 package com.mini.pi.core.tool
 
+import com.mini.pi.core.PathCheck
 import com.mini.pi.core.ToolCall
 import com.mini.pi.core.ToolResult
 import com.mini.pi.core.ToolSpec
@@ -25,8 +26,19 @@ class WriteTool(private val workspace: Workspace) : AgentTool {
         """.trimIndent(),
     )
 
-    override suspend fun execute(call: ToolCall): ToolResult {
-        // STUB: 由 tools 任务实现。
-        return ToolResult(call.id, call.name, "write 工具尚未实现", isError = true)
+    override suspend fun execute(call: ToolCall): ToolResult = guardedToolCall(call) {
+        val args = toolArgs(call)
+            ?: return@guardedToolCall toolResult(call, "工具参数不是合法 JSON 对象", isError = true)
+        val path = args.stringArg("path")
+            ?: return@guardedToolCall toolResult(call, "缺少必填参数 path", isError = true)
+        val content = args.stringArg("content")
+            ?: return@guardedToolCall toolResult(call, "缺少必填参数 content", isError = true)
+        when (val check = workspace.resolvePath(path)) {
+            is PathCheck.Denied -> deniedPath(call, check)
+            is PathCheck.Allowed -> {
+                workspace.writeText(path, content)
+                toolResult(call, "已写入 $path：${content.encodeToByteArray().size} 字节")
+            }
+        }
     }
 }
