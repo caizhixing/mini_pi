@@ -1,4 +1,16 @@
 <resources>
     <string name="app_name">MiniPi</string>
     <string name="pico_accessibility_description">读取当前屏幕界面结构，让 MiniPi 能观察并操作设备上的应用。MiniPi 不会读取输入内容之外的隐私数据，也不会截屏。</string>
+    <string name="pico_channel_idle">待命</string>
+    <string name="pico_channel_task">任务执行</string>
+    <string name="pico_channel_confirm">待确认</string>
+    <string name="pico_channel_error">异常</string>
+    <string name="pico_notification_idle_title">MiniPi 待命</string>
+    <string name="pico_notification_idle_text">点按输入指令，或打开 MiniPi</string>
+    <string name="pico_notification_input_hint">输入指令</string>
+    <string name="pico_notification_send">发指令</string>
+    <string name="pico_notification_open">打开</string>
+    <string name="pico_tile_label">MiniPi</string>
+    <string name="pico_tile_idle">待命</string>
+    <string name="pico_tile_running">执行中</string>
 </resources>
