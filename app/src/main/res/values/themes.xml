@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-
-    <style name="Theme.MiniPi" parent="android:Theme.Material.Light.NoActionBar" />
+    <!-- FR-20：v2 默认深色。基线 windowBackground 固定为 :ui Dark.background，冷启动首帧不依赖运行时主题，避免白闪。 -->
+    <style name="Theme.MiniPi" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/window_background</item>
+    </style>
 </resources>

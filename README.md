@@ -1,8 +1,9 @@
 # mini_pi
 
-轻量 coding agent：Pi 风格内核（`:core`）+ Android Compose 前端（`:app`）。内核负责
-Agent 循环、流式模型调用、工具执行、会话 JSONL 持久化、提示词组装与上下文压缩；
-前端只做 UI 与领域编排，不直接触碰网络/文件。
+轻量 coding agent：KMP 内核（`:core`）+ 共享域层（`:shared`）+ 共享 Compose UI（`:ui`），
+Android（`:app`）与桌面（`:desktop`）只是薄壳宿主。内核负责 Agent 循环、流式模型调用、工具执行、
+会话 JSONL 持久化、提示词组装与上下文压缩；`:shared` 做领域编排与设置持久化；`:ui` 只消费
+`ChatUiState` 渲染界面，不直接触碰网络/文件。
 
 > **📌 想了解本项目的工程流程，请先读「已关闭的 Issue」和「已合并的 PR」。**
 >
@@ -19,16 +20,37 @@ Agent 循环、流式模型调用、工具执行、会话 JSONL 持久化、提�
 
 ## 架构
 
-依赖方向：`app → core`，`:core` 不依赖 Android，可单独在 JVM 上运行与测试。
+依赖方向：`app → ui → shared → core` 与 `desktop → ui`。`:core`/`:shared` 不依赖 Android，
+`:ui` 的 Compose 代码全部在 `commonMain`，Android 与桌面共用同一套界面与状态层；`:app` 只保留
+engine 装配与系统窗口外观（edge-to-edge / 系统栏 / WindowInsets）。
 
 ```mermaid
 flowchart TB
-    subgraph APP[":app — Android Compose 前端"]
+    subgraph APP[":app — Android 薄壳"]
         direction TB
-        UI["Compose UI<br/>ChatScreen / SessionListSheet / SettingsScreen"]
+        ACT["MainActivity<br/>setContent { MiniPiApp(engine) }"]
+        CONTAINER["AppContainer<br/>ChatEngineFactory + DataStoreSettingsStore"]
+        ACT --> CONTAINER
+    end
+
+    subgraph DESKTOP[":desktop — 桌面宿主"]
+        WIN["窗口 / 打包入口<br/>复用 MiniPiApp"]
+    end
+
+    subgraph UI[":ui — 共享 Compose UI（commonMain）"]
+        direction TB
+        SCREENS["ChatScreen / SettingsScreen / SessionListPanel"]
         VM["ChatViewModel<br/>StateFlow&lt;ChatUiState&gt;"]
-        ENGINE["ChatEngine<br/>领域门面"]
-        UI --> VM --> ENGINE
+        THEME["MiniPiTheme / MiniPiColorTokens<br/>响应式布局"]
+        SCREENS --> VM
+        SCREENS --> THEME
+    end
+
+    subgraph SHARED[":shared — 共享域层（JVM 11）"]
+        direction TB
+        ENGINE["ChatEngine<br/>领域门面：Agent 生命周期 / 会话 / 设置"]
+        STORE["SettingsStore<br/>Preferences 持久化"]
+        ENGINE --> STORE
     end
 
     subgraph CORE[":core — KMP 内核（JVM 11，无 Android 依赖）"]
@@ -48,6 +70,9 @@ flowchart TB
         AGENT --> PROMPT
     end
 
+    ACT -- "MiniPiApp(engine)" --> SCREENS
+    WIN -- "MiniPiApp(engine)" --> SCREENS
+    CONTAINER -- "装配" --> ENGINE
     ENGINE -- 依赖 --> AGENT
 ```
 
@@ -56,9 +81,13 @@ flowchart TB
 | 模块 | 说明 |
 | --- | --- |
 | `:core` | KMP 模块（当前仅 JVM target，JVM 11）。`commonMain` 放纯逻辑，`jvmMain` 放文件系统 / 进程 / HTTP / JSONL 等平台实现；禁止依赖 Android。 |
-| `:app` | Android 前端，Compose UI（minSdk 24 / compileSdk 37 / targetSdk 37）。 |
+| `:shared` | 共享域层（JVM 11）：`ChatEngine` 领域门面、`SettingsStore` 持久化与设置/会话编排；禁止依赖 Android。 |
+| `:ui` | Compose Multiplatform 共享 UI：聊天、设置、会话面板，`ChatViewModel` 与 `ChatUiState`、主题色板与响应式布局；Compose 代码在 `commonMain`，Android 与桌面共用。 |
+| `:app` | Android 薄壳（minSdk 24 / compileSdk 37 / targetSdk 37）：`MainActivity` 仅装配 engine 与系统窗口外观，界面全部来自 `:ui`。 |
+| `:desktop` | 桌面宿主（Compose for Desktop）：窗口入口与打包，界面与状态复用 `:ui`。 |
 
-`docs/prd/pico-android.md` 是需求与冻结接口清单；`DECISIONS.md` 记录业务决策。
+`docs/prd/pico-v2-kmp-windows.md`（v2.2）是当前需求与冻结接口清单；`docs/prd/pico-android.md`
+保留 v1 的冻结记录；`DECISIONS.md` 记录业务决策。
 
 ## 运行方式
 
@@ -68,15 +97,20 @@ flowchart TB
 $env:JAVA_HOME = "E:\android_studio\jbr"
 $env:GRADLE_OPTS = "-Dorg.gradle.java.installations.auto-download=false"
 
-.\gradlew.bat :app:assembleDebug --offline --console=plain   # 打包 APK
-.\gradlew.bat :core:compileKotlinJvm --offline --console=plain # 只编译内核
-.\gradlew.bat :core:jvmTest --offline --console=plain          # 内核单测
+.\gradlew.bat :app:assembleDebug --offline --console=plain      # 打包 Android APK
+.\gradlew.bat :app:compileDebugKotlin --offline --console=plain # 只编译 Android 薄壳与共享 UI
+.\gradlew.bat :core:compileKotlinJvm --offline --console=plain  # 只编译内核
+.\gradlew.bat :ui:jvmTest --offline --console=plain             # 共享 UI 单测
 ```
 
 APK 产物：`app/build/outputs/apk/debug/app-debug.apk`。
 
 安装后进入 App 设置页配置 **API Key、baseUrl、模型名**（默认 `deepseek-chat`，
 baseUrl 指向任意 OpenAI 兼容 `/chat/completions` 端点），即可在聊天页发起任务。
+
+v2 起默认深色主题（`theme_mode` 可切 `DARK`/`LIGHT`/`SYSTEM`），系统栏图标随解析后的主题切换
+（edge-to-edge），冷启动以深色为基线避免白闪。设置与 `apiKey` 存在 app 私有 `datastore/` 目录，
+并已被备份规则排除，不参与云备份与设备迁移（FR-21）。
 
 ## Windows 桌面版（便携 zip）
 
@@ -112,7 +146,9 @@ app 层另有只读模式（只读工具可用，写/危险命令被拒绝）。
 
 ```powershell
 .\gradlew.bat :core:jvmTest --offline --console=plain            # 内核单测（147 tests）
-.\gradlew.bat :app:testDebugUnitTest --offline --console=plain   # app 侧单测
+.\gradlew.bat :ui:jvmTest --offline --console=plain              # 共享 UI 单测
+.\gradlew.bat :shared:test --offline --console=plain             # 共享域层单测
+.\gradlew.bat :app:testDebugUnitTest --offline --console=plain   # Android 薄壳单测（3 tests）
 .\gradlew.bat :app:assembleDebug --offline --console=plain       # 集成门禁（APK 打包）
 ```
 
@@ -121,5 +157,6 @@ app 层另有只读模式（只读工具可用，写/危险命令被拒绝）。
 
 ## 限制
 
-- UI 未在真机/模拟器验证；instrumented test 不在当前门禁内。
+- Android 未在真机/模拟器验证：系统栏随主题切换（FR-20）、备份规则实际生效（FR-21）、
+  APK 安装启动都只有编译与静态检查证据；instrumented test 不在当前门禁内。
 - 压缩只有一层（新压缩覆盖旧摘要），未做分层摘要。

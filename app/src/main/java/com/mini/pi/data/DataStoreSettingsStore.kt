@@ -19,6 +19,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 
+/**
+ * FR-21 / D4：settings 以明文 Preferences 存在 app 私有目录，apiKey 仅用于 HTTP Authorization 头，
+ * 禁止写入日志、会话 JSONL 或崩溃上报；因此 res/xml 的备份规则必须排除 datastore/，不做云备份与设备迁移。
+ */
 class DataStoreSettingsStore(
     private val dataStore: DataStore<Preferences>,
 ) : SettingsStore {
