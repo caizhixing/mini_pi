@@ -83,3 +83,73 @@
   后续 core 若暴露 beforeToolCall 注入点，应迁回 core 钩子并删除 `ConfirmingTool`（届时本决策作废）。
 - 被否：修改 core 冻结 API 加钩子（本轮禁止）；在 core BashTool 内改拒绝文案（污染 core 通用语义，
   且只读模式文案由 app 的 broker 决定）。
+
+## D13 initialize 幂等与真实 Agent 重建语义
+
+- 背景：core `ChatEngineImpl.initialize()` 每次都 `replaceAgent()`，而 `replaceAgent()` 先 `activeAgent?.abort()`
+  （`ChatEngineImpl.kt:223-227`），会中断进行中的一轮；Android 返回键结束 Activity 后重进时，新 ViewModel 若无条件
+  `initialize()` 会触发 core 侧 abort，把引擎里仍在运行的流打断（PRD §3.6 要求离开页面不中断）。
+- 选定：`ChatViewModel` 仅在 `engine.state.value.sessionId.isBlank()` 时调用 `initialize()`
+  （`ChatViewModel.kt:68-77`），否则只 `refreshSessions()` 并标记 initialized；有回归测试
+  `existing engine session skips initialize and keeps streaming state` 覆盖。
+- 被否：改 core `initialize()` 为幂等（core 公开接口冻结）；让 Activity 常驻不重建 ViewModel（不解决进程内重建）。
+
+## D14 temperature 设置延后
+
+- 背景：issue #6 要求设置页可选温度，但 `AppSettings` 是冻结契约，本轮禁止改 domain/公开签名。
+- 选定：UI 不展示温度设置，请求固定使用 provider 默认；单独开 issue #16 跟踪（需扩 `AppSettings` 契约 + DataStore 持久化 +
+  `SettingsProvider.temperature: Float?` 映射 + 取值校验，属契约变更，须显式评审后再做）。
+- 被否：UI 放一个不落盘的假设置（用户会误以为生效）；直接改冻结 `AppSettings`（违反冻结签名）。
+
+## D15 UI 实现细节决策（导航 / 会话快照 / 二次停止）
+
+- 导航：`AppRoute` + `rememberSaveable` 状态路由，不引入 `navigation-compose`（不新增依赖，3 屏规模足够）；
+  被否：Navigation3（引入依赖并拆 NavHost，收益低）。
+- 会话列表：打开 sheet 时刷新快照，非实时 Flow 订阅；v1 可接受，登记 issue #18。
+- 二次停止关闭会话（PRD §3.6 U2）：本轮未实现，仅 abort（issue #6 只要求 abort）；需产品确认语义后落地，登记 #18。
+- 新增 `MiniPiApplication.kt` + manifest 单行注册：main 上 `AppContainer` 原先无人实例化，进程级引擎需要 Application 持有；
+  属「新文件 + 一行注册」挂点级改动，未改存量逻辑。
+
+## D16 会话投影首条保留 id 保底
+
+- 背景：`SessionProjection` 对最后一条 compaction 若在 entries 中找不到 `firstKeptEntryId`，原实现 `?: entries.size`
+  会把全部历史当作「已被摘要替代」（只剩摘要），属静默丢数据；`SessionAppender` 的 `projectedEntryIds` 对同一缺口用
+  `?: 0`（保留全部），两处语义不一致。
+- 选定：`SessionModels.kt` 改为 `?: 0`，与 appender 语义对齐；由 `SessionProjectionTest`（6 用例）覆盖，含「首条保留 id
+  缺失时保留全部历史」。
+- 被否：改为抛错（历史会话文件容错优先）；只改 appender（投影路径仍是丢数据）。
+
+## D13 initialize 幂等与真实 Agent 重建语义
+
+- 背景：core `ChatEngineImpl.initialize()` 每次都 `replaceAgent()`，而 `replaceAgent()` 先 `activeAgent?.abort()`
+  （`ChatEngineImpl.kt:223-227`），会中断进行中的一轮；Android 返回键结束 Activity 后重进时，新 ViewModel 若无条件
+  `initialize()` 会触发 core 侧 abort，把引擎里仍在运行的流打断（PRD §3.6 要求离开页面不中断）。
+- 选定：`ChatViewModel` 仅在 `engine.state.value.sessionId.isBlank()` 时调用 `initialize()`
+  （`ChatViewModel.kt:68-77`），否则只 `refreshSessions()` 并标记 initialized；有回归测试
+  `existing engine session skips initialize and keeps streaming state` 覆盖。
+- 被否：改 core `initialize()` 为幂等（core 公开接口冻结）；让 Activity 常驻不重建 ViewModel（不解决进程内重建）。
+
+## D14 temperature 设置延后
+
+- 背景：issue #6 要求设置页可选温度，但 `AppSettings` 是冻结契约，本轮禁止改 domain/公开签名。
+- 选定：UI 不展示温度设置，请求固定使用 provider 默认；单独开 issue #16 跟踪（需扩 `AppSettings` 契约 + DataStore 持久化 +
+  `SettingsProvider.temperature: Float?` 映射 + 取值校验，属契约变更，须显式评审后再做）。
+- 被否：UI 放一个不落盘的假设置（用户会误以为生效）；直接改冻结 `AppSettings`（违反冻结签名）。
+
+## D15 UI 实现细节决策（导航 / 会话快照 / 二次停止）
+
+- 导航：`AppRoute` + `rememberSaveable` 状态路由，不引入 `navigation-compose`（不新增依赖，3 屏规模足够）；
+  被否：Navigation3（引入依赖并拆 NavHost，收益低）。
+- 会话列表：打开 sheet 时刷新快照，非实时 Flow 订阅；v1 可接受，登记 issue #18。
+- 二次停止关闭会话（PRD §3.6 U2）：本轮未实现，仅 abort（issue #6 只要求 abort）；需产品确认语义后落地，登记 #18。
+- 新增 `MiniPiApplication.kt` + manifest 单行注册：main 上 `AppContainer` 原先无人实例化，进程级引擎需要 Application 持有；
+  属「新文件 + 一行注册」挂点级改动，未改存量逻辑。
+
+## D16 会话投影首条保留 id 保底
+
+- 背景：`SessionProjection` 对最后一条 compaction 若在 entries 中找不到 `firstKeptEntryId`，原实现 `?: entries.size`
+  会把全部历史当作「已被摘要替代」（只剩摘要），属静默丢数据；`SessionAppender` 的 `projectedEntryIds` 对同一缺口用
+  `?: 0`（保留全部），两处语义不一致。
+- 选定：`SessionModels.kt` 改为 `?: 0`，与 appender 语义对齐；由 `SessionProjectionTest`（6 用例）覆盖，含「首条保留 id
+  缺失时保留全部历史」。
+- 被否：改为抛错（历史会话文件容错优先）；只改 appender（投影路径仍是丢数据）。
