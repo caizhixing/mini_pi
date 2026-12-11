@@ -1,4 +1,4 @@
-package com.mini.pi.domain.impl
+package com.mini.pi.shared.domain.impl
 
 import com.mini.pi.core.ToolCall
 

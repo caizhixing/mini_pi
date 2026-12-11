@@ -1,18 +1,13 @@
-package com.mini.pi.domain.impl
+package com.mini.pi.shared.domain.impl
 
-import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import com.mini.pi.core.AgentEvent
 import com.mini.pi.core.ChatMessage
 import com.mini.pi.core.ErrorCategory
 import com.mini.pi.core.MessageEntry
 import com.mini.pi.core.MessageRole
 import com.mini.pi.core.session.JsonlSessionStore
-import com.mini.pi.domain.AppSettings
+import com.mini.pi.shared.domain.AppSettings
 import java.io.File
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -174,53 +169,5 @@ class ChatEngineImplTest {
         fixture.engine.send("关闭后")
         advanceUntilIdle()
         assertEquals(stateBefore, fixture.engine.state.value)
-    }
-
-    @Test
-    fun dataStoreSettingsStoreRoundTripsAllFields() = runTest {
-        val store = DataStoreSettingsStore(FakePreferencesDataStore())
-
-        store.load()
-        assertEquals(AppSettings(), store.settings.value)
-
-        val custom = AppSettings(
-            baseUrl = "https://custom.example.com",
-            apiKey = "custom-key",
-            model = "custom-model",
-            contextWindow = 32_000,
-            keepRecentTokens = 4_000,
-            maxOutputTokens = 1_024,
-            autoCompactRatio = 0.65,
-            maxTurns = 7,
-            requestTimeoutMs = 9_000L,
-            extraInstructions = "保持简洁",
-            readOnlyMode = true,
-        )
-        store.save(custom)
-        store.load()
-
-        assertEquals(custom, store.settings.value)
-    }
-
-    @Test
-    fun realDataStoreSettingsStorePersistsToPreferencesFile() = runTest {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        try {
-            val directory = temp.newFolder("real-datastore")
-            val file = File(directory, "settings.preferences_pb")
-            val store = DataStoreSettingsStore(
-                PreferenceDataStoreFactory.create(scope = scope, produceFile = { file }),
-            )
-            store.load()
-            store.save(AppSettings(apiKey = "real-key", model = "real-model"))
-            store.load()
-
-            assertEquals("real-key", store.settings.value.apiKey)
-            assertEquals("real-model", store.settings.value.model)
-            assertTrue(file.isFile)
-            assertTrue(String(file.readBytes(), Charsets.ISO_8859_1).contains("real-key"))
-        } finally {
-            scope.cancel()
-        }
     }
 }
