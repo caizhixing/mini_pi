@@ -6,13 +6,19 @@ import com.mini.pi.shared.device.CapabilityState
 import com.mini.pi.shared.device.CapabilityStatus
 import com.mini.pi.shared.device.CapabilityView
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
-class CapabilityRegistry(probes: List<CapabilityProbe>) {
+class CapabilityRegistry(
+    probes: List<CapabilityProbe>,
+    private val probeDispatcher: CoroutineDispatcher = Dispatchers.Default,
+) {
     private val probes: List<CapabilityProbe> = probes.toList()
     private val mutex = Mutex()
     private val emptyStates: Map<Capability, CapabilityState> = Capability.entries.associateWith { capability ->
@@ -22,14 +28,16 @@ class CapabilityRegistry(probes: List<CapabilityProbe>) {
     val states: StateFlow<Map<Capability, CapabilityState>> = _states.asStateFlow()
 
     suspend fun refresh() {
-        mutex.withLock {
-            val merged = emptyStates.toMutableMap()
-            probes.forEach { probe ->
-                probeOrEmpty(probe).forEach { state ->
-                    if (merged.containsKey(state.capability)) merged[state.capability] = state
+        withContext(probeDispatcher) {
+            mutex.withLock {
+                val merged = emptyStates.toMutableMap()
+                probes.forEach { probe ->
+                    probeOrEmpty(probe).forEach { state ->
+                        if (merged.containsKey(state.capability)) merged[state.capability] = state
+                    }
                 }
+                _states.value = merged.toMap()
             }
-            _states.value = merged.toMap()
         }
     }
 

@@ -35,4 +35,18 @@ class TaskStartGateTest {
             assertEquals(CapabilityStatus.DENIED, decision.state.status)
         }
     }
+
+    @Test
+    fun deniedDetailComesFromProbe() {
+        val decision = TaskStartGate.evaluate(
+            hasNotificationPermission = false,
+            status = CapabilityStatus.GRANTED,
+            detail = "通知权限已授予，但通知已在系统设置中关闭",
+        )
+        assertTrue(decision is TaskStartDecision.Needs)
+        if (decision is TaskStartDecision.Needs) {
+            assertEquals(CapabilityStatus.GRANTED, decision.state.status)
+            assertEquals("通知权限已授予，但通知已在系统设置中关闭", decision.state.detail)
+        }
+    }
 }

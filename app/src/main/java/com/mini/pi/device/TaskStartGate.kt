@@ -17,6 +17,7 @@ object TaskStartGate {
     fun evaluate(
         hasNotificationPermission: Boolean,
         status: CapabilityStatus = CapabilityStatus.MISSING,
+        detail: String = "notification permission required before task start",
     ): TaskStartDecision =
         if (hasNotificationPermission) {
             TaskStartDecision.Allowed
@@ -26,7 +27,7 @@ object TaskStartGate {
                     capability = Capability.POST_NOTIFICATIONS,
                     status = status,
                     effective = false,
-                    detail = "notification permission required before task start",
+                    detail = detail,
                 ),
             )
         }

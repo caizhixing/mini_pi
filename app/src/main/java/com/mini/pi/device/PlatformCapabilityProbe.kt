@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.DocumentsContract
 import android.provider.Settings
+import androidx.core.app.NotificationManagerCompat
 import com.mini.pi.shared.device.Capability
 import com.mini.pi.shared.device.CapabilityProbe
 import com.mini.pi.shared.device.CapabilityState
@@ -46,21 +47,37 @@ class PlatformCapabilityProbe(
     )
 
     private fun notificationsState(): CapabilityState {
+        val enabled = sources.notificationsEnabled()
         if (sdkInt < Build.VERSION_CODES.TIRAMISU) {
             return CapabilityState(
                 capability = Capability.POST_NOTIFICATIONS,
-                status = CapabilityStatus.NOT_APPLICABLE,
-                effective = true,
-                detail = "系统未引入运行时通知权限",
+                status = CapabilityStatus.GRANTED,
+                effective = enabled,
+                detail = if (enabled) null else "通知已在系统设置中关闭",
             )
         }
         val granted = sources.notificationsGranted()
-        val effective = granted && sources.notificationsEnabled()
-        return CapabilityState(
-            capability = Capability.POST_NOTIFICATIONS,
-            status = if (granted) CapabilityStatus.GRANTED else CapabilityStatus.DENIED,
-            effective = effective,
-        )
+        return when {
+            !granted -> CapabilityState(
+                capability = Capability.POST_NOTIFICATIONS,
+                status = CapabilityStatus.DENIED,
+                effective = false,
+                detail = "通知权限未授予",
+            )
+
+            !enabled -> CapabilityState(
+                capability = Capability.POST_NOTIFICATIONS,
+                status = CapabilityStatus.GRANTED,
+                effective = false,
+                detail = "通知权限已授予，但通知已在系统设置中关闭",
+            )
+
+            else -> CapabilityState(
+                capability = Capability.POST_NOTIFICATIONS,
+                status = CapabilityStatus.GRANTED,
+                effective = true,
+            )
+        }
     }
 
     private fun installState(): CapabilityState {
@@ -95,10 +112,7 @@ class AndroidCapabilitySources(context: Context) : CapabilitySources {
     override fun notificationsGranted(): Boolean = hasNotificationPermission(appContext)
 
     override fun notificationsEnabled(): Boolean = safe(true) {
-        @Suppress("DEPRECATION")
-        val manager = appContext.getSystemService(Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager
-            ?: return@safe true
-        manager.areNotificationsEnabled()
+        NotificationManagerCompat.from(appContext).areNotificationsEnabled()
     }
 
     override fun notificationListenerEnabled(): Boolean = safe(false) {

@@ -1,21 +1,25 @@
 package com.mini.pi.device
 
+import android.os.Build
 import com.mini.pi.shared.device.Capability
 import com.mini.pi.shared.device.CapabilityProbe
 import com.mini.pi.shared.device.CapabilityState
 import com.mini.pi.shared.device.CapabilityStatus
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class CapabilityRegistryTest {
     @Test
-    fun aggregatesProbeStatesAndFillsMissingCapabilities() = runBlocking {
+    fun aggregatesProbeStatesAndFillsMissingCapabilities() = runTest {
         val registry = CapabilityRegistry(
-            listOf(
+            probes = listOf(
                 CapabilityProbe {
                     listOf(
                         CapabilityState(
@@ -35,6 +39,7 @@ class CapabilityRegistryTest {
                     )
                 },
             ),
+            probeDispatcher = StandardTestDispatcher(testScheduler),
         )
 
         registry.refresh()
@@ -48,16 +53,17 @@ class CapabilityRegistryTest {
     }
 
     @Test
-    fun throwingProbeDoesNotDiscardOtherProbesOrCrash() = runBlocking {
+    fun throwingProbeDoesNotDiscardOtherProbesOrCrash() = runTest {
         var calls = 0
         val registry = CapabilityRegistry(
-            listOf(
+            probes = listOf(
                 CapabilityProbe {
                     calls += 1
                     throw IllegalStateException("probe failed")
                 },
                 CapabilityProbe { listOf(granted(Capability.WORKSPACE)) },
             ),
+            probeDispatcher = StandardTestDispatcher(testScheduler),
         )
 
         registry.refresh()
@@ -70,9 +76,10 @@ class CapabilityRegistryTest {
     }
 
     @Test
-    fun refreshIsIdempotent() = runBlocking {
+    fun refreshIsIdempotent() = runTest {
         val registry = CapabilityRegistry(
-            listOf(CapabilityProbe { listOf(granted(Capability.NOTIFICATION_LISTENER)) }),
+            probes = listOf(CapabilityProbe { listOf(granted(Capability.NOTIFICATION_LISTENER)) }),
+            probeDispatcher = StandardTestDispatcher(testScheduler),
         )
 
         registry.refresh()
@@ -85,9 +92,9 @@ class CapabilityRegistryTest {
     }
 
     @Test
-    fun duplicateReportsResolveToLastProbe() = runBlocking {
+    fun duplicateReportsResolveToLastProbe() = runTest {
         val registry = CapabilityRegistry(
-            listOf(
+            probes = listOf(
                 CapabilityProbe {
                     listOf(
                         CapabilityState(Capability.OVERLAY, CapabilityStatus.MISSING, effective = false),
@@ -99,11 +106,46 @@ class CapabilityRegistryTest {
                     )
                 },
             ),
+            probeDispatcher = StandardTestDispatcher(testScheduler),
         )
 
         registry.refresh()
 
         assertTrue(registry.states.value.getValue(Capability.OVERLAY).effective)
+    }
+
+    @Test
+    fun platformAndAccessibilityProbesCoverAllTenCapabilities() = runTest {
+        val accessibility = CapabilityProbe {
+            listOf(
+                CapabilityState(
+                    Capability.ACCESSIBILITY_OBSERVE,
+                    CapabilityStatus.GRANTED,
+                    effective = true,
+                ),
+                CapabilityState(
+                    Capability.ACCESSIBILITY_ACT,
+                    CapabilityStatus.GRANTED,
+                    effective = false,
+                ),
+            )
+        }
+        val registry = CapabilityRegistry(
+            probes = listOf(
+                PlatformCapabilityProbe(FakeCapabilitySources(), Build.VERSION_CODES.TIRAMISU),
+                accessibility,
+            ),
+            probeDispatcher = StandardTestDispatcher(testScheduler),
+        )
+
+        registry.refresh()
+
+        val states = registry.states.value
+        assertEquals(Capability.entries.toSet(), states.keys)
+        assertEquals(10, states.size)
+        assertTrue(states.getValue(Capability.ACCESSIBILITY_OBSERVE).effective)
+        assertEquals(CapabilityStatus.GRANTED, states.getValue(Capability.ACCESSIBILITY_ACT).status)
+        assertFalse(states.getValue(Capability.ACCESSIBILITY_ACT).effective)
     }
 
     private fun granted(capability: Capability): CapabilityState =

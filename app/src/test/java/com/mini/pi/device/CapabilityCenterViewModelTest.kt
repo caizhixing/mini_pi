@@ -4,10 +4,11 @@ import com.mini.pi.shared.device.Capability
 import com.mini.pi.shared.device.CapabilityProbe
 import com.mini.pi.shared.device.CapabilityState
 import com.mini.pi.shared.device.CapabilityStatus
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -15,14 +16,17 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class CapabilityCenterViewModelTest {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-
     @Test
-    fun states() {
-        val registry = CapabilityRegistry(listOf(fixedProbe(allStates())))
-        runBlocking { registry.refresh() }
-        val viewModel = CapabilityCenterViewModel(registry = registry, scope = scope)
+    fun states() = runTest {
+        val registry = CapabilityRegistry(
+            probes = listOf(fixedProbe(allStates())),
+            probeDispatcher = StandardTestDispatcher(testScheduler),
+        )
+        registry.refresh()
+        val viewModel = CapabilityCenterViewModel(registry = registry, scope = backgroundScope)
+        advanceUntilIdle()
         val rows = viewModel.uiState.value.rows
 
         assertEquals(10, rows.size)
@@ -59,7 +63,7 @@ class CapabilityCenterViewModelTest {
     }
 
     @Test
-    fun refreshOnResume() {
+    fun refreshOnResume() = runTest {
         var notificationGranted = false
         var probeCalls = 0
         val probe = CapabilityProbe {
@@ -72,14 +76,19 @@ class CapabilityCenterViewModelTest {
                 },
             )
         }
-        val registry = CapabilityRegistry(listOf(probe))
-        val viewModel = CapabilityCenterViewModel(registry = registry, scope = scope)
-        runBlocking { registry.refresh() }
+        val registry = CapabilityRegistry(
+            probes = listOf(probe),
+            probeDispatcher = StandardTestDispatcher(testScheduler),
+        )
+        val viewModel = CapabilityCenterViewModel(registry = registry, scope = backgroundScope)
+        registry.refresh()
+        advanceUntilIdle()
         assertEquals(1, probeCalls)
         assertFalse(viewModel.row(Capability.POST_NOTIFICATIONS).effective)
 
         notificationGranted = true
         viewModel.onResume()
+        runCurrent()
 
         assertEquals(2, probeCalls)
         assertTrue(viewModel.row(Capability.POST_NOTIFICATIONS).granted)
@@ -87,13 +96,16 @@ class CapabilityCenterViewModelTest {
     }
 
     @Test
-    fun blocksTask() {
+    fun blocksTask() = runTest {
         var allowedCalls = 0
-        val registry = CapabilityRegistry(listOf(fixedProbe(allStates())))
-        runBlocking { registry.refresh() }
+        val registry = CapabilityRegistry(
+            probes = listOf(fixedProbe(allStates())),
+            probeDispatcher = StandardTestDispatcher(testScheduler),
+        )
+        registry.refresh()
         val viewModel = CapabilityCenterViewModel(
             registry = registry,
-            scope = scope,
+            scope = backgroundScope,
             gate = TaskStartGate,
             onTaskAllowed = { allowedCalls += 1 },
         )
@@ -105,6 +117,37 @@ class CapabilityCenterViewModelTest {
         assertEquals(Capability.POST_NOTIFICATIONS, needed.capability)
         assertEquals(CapabilityStatus.DENIED, needed.status)
         assertEquals(needed, viewModel.uiState.value.blockedStart)
+        assertEquals(0, allowedCalls)
+    }
+
+    @Test
+    fun blocksTaskWhenSwitchOffButPermissionGranted() = runTest {
+        var allowedCalls = 0
+        val grantedSwitchOff = CapabilityState(
+            capability = Capability.POST_NOTIFICATIONS,
+            status = CapabilityStatus.GRANTED,
+            effective = false,
+            detail = "通知权限已授予，但通知已在系统设置中关闭",
+        )
+        val registry = CapabilityRegistry(
+            probes = listOf(fixedProbe(listOf(grantedSwitchOff))),
+            probeDispatcher = StandardTestDispatcher(testScheduler),
+        )
+        registry.refresh()
+        val viewModel = CapabilityCenterViewModel(
+            registry = registry,
+            scope = backgroundScope,
+            gate = TaskStartGate,
+            onTaskAllowed = { allowedCalls += 1 },
+        )
+
+        val decision = viewModel.startTask()
+
+        assertTrue(decision is TaskStartDecision.Needs)
+        val needed = (decision as TaskStartDecision.Needs).state
+        assertEquals(CapabilityStatus.GRANTED, needed.status)
+        assertEquals(false, needed.effective)
+        assertTrue(needed.detail?.contains("关闭") == true)
         assertEquals(0, allowedCalls)
     }
 

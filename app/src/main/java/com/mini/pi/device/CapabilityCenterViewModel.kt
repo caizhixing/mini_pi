@@ -57,6 +57,7 @@ class CapabilityCenterViewModel(
         val decision = gate.evaluate(
             hasNotificationPermission = notification.effective,
             status = notification.status,
+            detail = notification.detail ?: blockedDetail(notification.status),
         )
         when (decision) {
             is TaskStartDecision.Allowed -> {
@@ -71,6 +72,13 @@ class CapabilityCenterViewModel(
         return decision
     }
 }
+
+private fun blockedDetail(status: CapabilityStatus): String =
+    if (status == CapabilityStatus.GRANTED) {
+        "通知权限已授予，但通知开关已关闭"
+    } else {
+        "通知权限未授予"
+    }
 
 private fun buildRows(states: Map<Capability, CapabilityState>): List<CapabilityRow> =
     Capability.entries.map { capability ->
