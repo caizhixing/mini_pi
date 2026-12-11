@@ -157,6 +157,8 @@ object DeviceIntents {
 | 15 | V3-14 通知监听/剪贴板/settings | `:app` | V3-10 | P3 |
 | 16 | V3-16 测试矩阵 + 文档 | 全仓 | V3-01..15 | P3 |
 
+`request_capability` 与 `ask_user` 不单独开 issue：前者随 V3-02 的 P1 增量，后者随 V3-05 的确认 UI 增量；P0 只交付 `device_capabilities`。
+
 **合并顺序 = 序号顺序**；P0 按 1→2→3→4→5→6→7 依次 merge，后一单在前一单 merge 后 rebase。V3-07 会修改 V3-10 的 `DeviceToolSet` 注册点，故必须排在 V3-10 之后；V3-04 会使用 V3-03 的通知与 V3-10 的工具集，故排后。
 
 ## 4. 逐任务行为清单（P0）
