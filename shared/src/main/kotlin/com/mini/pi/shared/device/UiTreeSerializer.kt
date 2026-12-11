@@ -1,5 +1,8 @@
 package com.mini.pi.shared.device
 
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
 /**
  * 把 [UiTree] 序列化成 `ui_observe` 的 JSON 结果（contract §4 V3-07）：
  * 顶层固定 `app`/`screen`/`nodes`/`truncated`；节点上限 [MAX_NODES]，文本上限 [MAX_TEXT]；
@@ -7,9 +10,14 @@ package com.mini.pi.shared.device
  *
  * 不用 kotlinx-serialization：`:shared` 只拿到 `:core` 的 api 依赖，序列化库是 `:core` 的
  * `implementation`，这里手写固定 schema，也避免模型看到反射生成的额外字段。
+ *
+ * [Mutex] 覆盖整个序列化：AgentLoop 会并发 `async` 多个工具调用，而 ref 注册表与
+ * 节点计数是共享状态；不加锁会出现同一代内 ref 交错或 `truncated` 计数错乱。
  */
 class UiTreeSerializer(private val refs: UiRefRegistry = UiRefRegistry()) {
-    fun serialize(tree: UiTree): String {
+    private val mutex = Mutex()
+
+    suspend fun serialize(tree: UiTree): String = mutex.withLock {
         val output = StringBuilder(INITIAL_CAPACITY)
         val state = SerializationState(output)
         output.append("{\"app\":")
@@ -19,11 +27,11 @@ class UiTreeSerializer(private val refs: UiRefRegistry = UiRefRegistry()) {
         output.append(",\"nodes\":[")
         tree.nodes.forEachIndexed { index, node -> state.appendNode(node, index.toString()) }
         output.append("],\"truncated\":").append(state.truncated).append('}')
-        return output.toString()
+        output.toString()
     }
 
-    fun invalidate() {
-        refs.invalidate()
+    suspend fun invalidate() {
+        mutex.withLock { refs.invalidate() }
     }
 
     private inner class SerializationState(private val output: StringBuilder) {
@@ -31,7 +39,7 @@ class UiTreeSerializer(private val refs: UiRefRegistry = UiRefRegistry()) {
         private var written: Int = 0
         private var needsComma: Boolean = false
 
-        fun appendNode(node: UiNode, path: String) {
+        suspend fun appendNode(node: UiNode, path: String) {
             if (written >= MAX_NODES) {
                 truncated = true
                 return
@@ -73,10 +81,15 @@ class UiTreeSerializer(private val refs: UiRefRegistry = UiRefRegistry()) {
         else -> MASKED_TEXT
     }
 
-    private fun truncate(value: String?): String? = when {
-        value == null -> null
-        value.length <= MAX_TEXT -> value
-        else -> value.substring(0, MAX_TEXT)
+    private fun truncate(value: String?): String? {
+        if (value == null || value.length <= MAX_TEXT) return value
+        var codePoints = 0
+        var end = 0
+        while (end < value.length && codePoints < MAX_TEXT) {
+            end += Character.charCount(Character.codePointAt(value, end))
+            codePoints += 1
+        }
+        return value.substring(0, end)
     }
 
     companion object {
@@ -109,7 +122,7 @@ private fun appendString(output: StringBuilder, value: String) {
             '\u000C' -> output.append("\\f")
             else -> {
                 if (character < ' ') {
-                    output.append("\\u").append(character.code.toString().padStart(4, '0'))
+                    output.append("\\u").append(character.code.toString(16).padStart(4, '0'))
                 } else {
                     output.append(character)
                 }

@@ -13,6 +13,9 @@ import com.mini.pi.shared.device.DeviceToolName
 import com.mini.pi.shared.device.DeviceToolResults
 import com.mini.pi.shared.device.UiTreeSerializer
 import com.mini.pi.shared.device.needFor
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 object UiToolSpecs {
     val observe: ToolSpec = ToolSpec(
@@ -41,12 +44,14 @@ object UiToolSpecs {
  * 缺能力在能力门返回 `NEEDS_PERMISSION`；无 root 返回 `NO_ACCESSIBLE_NODES`，不抛异常（FR-A A1/A4）。
  *
  * 每次成功观察前 `invalidate()`：旧 ref 属于旧树，V3-08 的 `ui_act` 必须拿到新树上的 ref 才能操作。
+ * `readTree` 与 `serialize` 在 [treeDispatcher] 上执行，不占调用方（AppContainer 主线程）的帧预算（NFR-2）。
  */
 class UiObserveTool(
     private val reader: UiTreeReader,
     private val capabilities: CapabilityView,
     private val serializer: UiTreeSerializer,
     override val spec: ToolSpec = UiToolSpecs.observe,
+    private val treeDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : AgentTool {
     override suspend fun execute(call: ToolCall): ToolResult {
         if (!call.argumentsJson.trim().contentEquals(EMPTY_ARGUMENTS)) {
@@ -65,7 +70,7 @@ class UiObserveTool(
                 ineffective = need is CapabilityNeed.Ineffective,
             )
         }
-        val tree = reader.readTree() ?: return DeviceToolResults.failure(
+        val tree = withContext(treeDispatcher) { reader.readTree() } ?: return DeviceToolResults.failure(
             call,
             DeviceToolFailure(
                 DeviceToolErrorCode.NO_ACCESSIBLE_NODES,
@@ -73,8 +78,11 @@ class UiObserveTool(
                     "请在系统设置中确认无障碍授权后重试。",
             ),
         )
-        serializer.invalidate()
-        return DeviceToolResults.success(call, serializer.serialize(tree))
+        val payload = withContext(treeDispatcher) {
+            serializer.invalidate()
+            serializer.serialize(tree)
+        }
+        return DeviceToolResults.success(call, payload)
     }
 
     private companion object {

@@ -1,5 +1,8 @@
 package com.mini.pi.shared.device
 
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
 sealed interface UiRefResolution {
     data class Active(val node: UiNode) : UiRefResolution
 
@@ -14,26 +17,29 @@ sealed interface UiRefResolution {
  * [invalidate]，旧 ref 查不到并让模型重新观察（contract §4 V3-07 / FR-A A3）。
  */
 class UiRefRegistry {
+    private val mutex = Mutex()
     private var generation: Int = FIRST_GENERATION
     private val active: MutableMap<String, UiNode> = HashMap()
 
-    fun invalidate() {
-        generation += 1
-        active.clear()
+    suspend fun invalidate() {
+        mutex.withLock {
+            generation += 1
+            active.clear()
+        }
     }
 
-    fun refFor(path: String): String = "n$path-g$generation"
+    suspend fun refFor(path: String): String = mutex.withLock { "n$path-g$generation" }
 
-    fun register(ref: String, node: UiNode) {
-        active[ref] = node
+    suspend fun register(ref: String, node: UiNode) {
+        mutex.withLock { active[ref] = node }
     }
 
-    fun resolve(ref: String): UiRefResolution {
-        val refGeneration = parseGeneration(ref) ?: return UiRefResolution.Unknown
-        if (refGeneration < generation) return UiRefResolution.Stale
-        if (refGeneration > generation) return UiRefResolution.Unknown
-        val node = active[ref] ?: return UiRefResolution.Unknown
-        return UiRefResolution.Active(node)
+    suspend fun resolve(ref: String): UiRefResolution = mutex.withLock {
+        val refGeneration = parseGeneration(ref) ?: return@withLock UiRefResolution.Unknown
+        if (refGeneration < generation) return@withLock UiRefResolution.Stale
+        if (refGeneration > generation) return@withLock UiRefResolution.Unknown
+        val node = active[ref] ?: return@withLock UiRefResolution.Unknown
+        UiRefResolution.Active(node)
     }
 
     private fun parseGeneration(ref: String): Int? {

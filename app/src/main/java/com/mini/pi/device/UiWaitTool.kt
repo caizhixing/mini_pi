@@ -14,8 +14,11 @@ import com.mini.pi.shared.device.UiNode
 import com.mini.pi.shared.device.UiTree
 import com.mini.pi.shared.device.UiTreeSerializer
 import com.mini.pi.shared.device.needFor
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 
 /**
@@ -25,6 +28,7 @@ import kotlinx.coroutines.withTimeout
  * 参数集契约只写了「按文本/包名/树稳定等待」，未冻结字段名。这里选最小集
  * `textContains`（节点 text/desc 包含，忽略 ASCII 大小写）、`packageIs`（前台包名相等）、
  * `timeoutMs`（默认 5000，1..30000）；树稳定等待等 V3-08 的 `ui_act` 落地后再评估。
+ * 每轮读树、匹配与序列化都在 [treeDispatcher] 上执行，`delay` 不阻塞线程（NFR-2）。
  */
 class UiWaitTool(
     private val reader: UiTreeReader,
@@ -32,6 +36,7 @@ class UiWaitTool(
     private val serializer: UiTreeSerializer,
     override val spec: ToolSpec = UiToolSpecs.wait,
     private val pollIntervalMs: Long = DEFAULT_POLL_INTERVAL_MS,
+    private val treeDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : AgentTool {
     override suspend fun execute(call: ToolCall): ToolResult =
         when (val parsed = parseWaitArguments(call.argumentsJson)) {
@@ -60,11 +65,16 @@ class UiWaitTool(
 
     private suspend fun awaitTree(call: ToolCall, condition: WaitCondition): ToolResult {
         while (true) {
-            val tree = reader.readTree()
-            if (tree != null && condition.matches(tree)) {
-                serializer.invalidate()
-                return DeviceToolResults.success(call, serializer.serialize(tree))
+            val payload = withContext(treeDispatcher) {
+                val tree = reader.readTree()
+                if (tree != null && condition.matches(tree)) {
+                    serializer.invalidate()
+                    serializer.serialize(tree)
+                } else {
+                    null
+                }
             }
+            if (payload != null) return DeviceToolResults.success(call, payload)
             delay(pollIntervalMs)
         }
     }
@@ -264,10 +274,19 @@ private class WaitCondition(
         return tree.nodes.any { node -> contains(node, text) }
     }
 
-    private fun contains(node: UiNode, text: String): Boolean =
-        node.text?.contains(text, ignoreCase = true) == true ||
-            node.desc?.contains(text, ignoreCase = true) == true ||
-            node.children.any { child -> contains(child, text) }
+    /**
+     * password 节点自身 text/desc 不参与匹配，但仍递归 children：否则反复调用 ui_wait 会变成
+     * 密码子串 oracle（NFR-5 / FR-A A2 要求密码文本永不参与输出）。
+     */
+    private fun contains(node: UiNode, text: String): Boolean {
+        val ownTextMatches = if (node.password) {
+            false
+        } else {
+            node.text?.contains(text, ignoreCase = true) == true ||
+                node.desc?.contains(text, ignoreCase = true) == true
+        }
+        return ownTextMatches || node.children.any { child -> contains(child, text) }
+    }
 }
 
 private fun parseWaitArguments(json: String): WaitParseResult = WaitArgumentParser(json).parse()

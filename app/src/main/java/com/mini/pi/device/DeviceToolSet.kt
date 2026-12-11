@@ -16,11 +16,12 @@ import com.mini.pi.shared.domain.ToolGateProvider
 
 /**
  * Android 侧设备 Agent 的工具集（contract §4 V3-10 / D40 + V3-07）。
- * 工具内容来自 :shared 的 [DeviceToolSetCore]；这里只把 Android 侧的三件依赖塞进去，
+ * 工具内容来自 :shared 的 [DeviceToolSetCore]；这里只装配 Android 侧依赖，
  * 默认含 `read`/`write`/`ls`/`device_capabilities`/`ui_observe`/`ui_wait`，不含 `bash`/`edit`。
  *
  * ui 工具挂在能力来源上而不是「注册时判断一次」：无障碍授权与 Service 连接都能在运行中变化，
  * 执行时的 `CapabilityNeed` 才是事实；缺能力时工具仍在名单里，但返回 `NEEDS_PERMISSION`（FR-G G2）。
+ * 两个工具共享同一份 serializer/ref 注册表，读树与序列化在工具内切到后台 dispatcher（NFR-2）。
  */
 object DeviceToolSet {
     fun create(
