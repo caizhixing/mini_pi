@@ -29,3 +29,7 @@ data class CapabilityState(
     val effective: Boolean,
     val detail: String? = null,
 )
+
+fun interface CapabilityProbe {
+    fun probe(): List<CapabilityState>
+}

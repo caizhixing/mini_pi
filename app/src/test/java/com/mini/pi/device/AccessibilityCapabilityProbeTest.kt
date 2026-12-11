@@ -1,6 +1,9 @@
 package com.mini.pi.device
 
+import android.accessibilityservice.AccessibilityService
+import android.view.accessibility.AccessibilityEvent
 import com.mini.pi.shared.device.Capability
+import com.mini.pi.shared.device.CapabilityProbe
 import com.mini.pi.shared.device.CapabilityStatus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -28,7 +31,7 @@ class AccessibilityCapabilityProbeTest {
     fun onWhenConnected() {
         val connectionState = AccessibilityConnectionState()
         val probe = AccessibilityCapabilityProbe(AccessibilityEnabledSource { true }, connectionState)
-        connectionState.connect(SERVICE_ID)
+        connectionState.connect(FakeService())
 
         val states = probe.probe()
 
@@ -43,8 +46,9 @@ class AccessibilityCapabilityProbeTest {
     fun offAfterInterrupt() {
         val connectionState = AccessibilityConnectionState()
         val probe = AccessibilityCapabilityProbe(AccessibilityEnabledSource { true }, connectionState)
-        connectionState.connect(SERVICE_ID)
-        connectionState.disconnect(SERVICE_ID)
+        val service = FakeService()
+        connectionState.connect(service)
+        connectionState.disconnect(service)
 
         val states = probe.probe()
 
@@ -58,17 +62,36 @@ class AccessibilityCapabilityProbeTest {
     @Test
     fun staleServiceCannotDropNewerConnection() {
         val connectionState = AccessibilityConnectionState()
-        connectionState.connect("old")
-        connectionState.connect("new")
-        connectionState.disconnect("old")
+        val probe = AccessibilityCapabilityProbe(AccessibilityEnabledSource { true }, connectionState)
+        val oldService = FakeService()
+        val newService = FakeService()
+        connectionState.connect(oldService)
+        connectionState.connect(newService)
+        connectionState.disconnect(oldService)
 
         assertTrue(connectionState.isConnected)
-        assertTrue(AccessibilityCapabilityProbe(AccessibilityEnabledSource { true }, connectionState)
-            .probe().all { it.effective })
+        assertTrue(probe.probe().all { it.effective })
+    }
+
+    @Test
+    fun probeImplementsRegistryProbe() {
+        val probe: CapabilityProbe = AccessibilityCapabilityProbe(
+            enabledSource = AccessibilityEnabledSource { false },
+            connectionState = AccessibilityConnectionState(),
+        )
+
+        assertEquals(probe.probe(), listOf(probe).map { it.probe() }.single())
+    }
+
+    private class FakeService : AccessibilityService() {
+        override fun onServiceConnected() = Unit
+
+        override fun onInterrupt() = Unit
+
+        override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
     }
 
     private companion object {
-        const val SERVICE_ID = "PicoAccessibilityService@1"
         val ACCESSIBILITY_CAPABILITIES = listOf(Capability.ACCESSIBILITY_OBSERVE, Capability.ACCESSIBILITY_ACT)
     }
 }

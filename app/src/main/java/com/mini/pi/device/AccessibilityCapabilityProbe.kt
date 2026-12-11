@@ -6,20 +6,19 @@ import android.content.pm.ResolveInfo
 import android.provider.Settings
 import android.view.accessibility.AccessibilityManager
 import com.mini.pi.shared.device.Capability
+import com.mini.pi.shared.device.CapabilityProbe
 import com.mini.pi.shared.device.CapabilityState
 import com.mini.pi.shared.device.CapabilityStatus
 
-
 /**
- * 在系统设置里被勾选（且该 Service 被启用）才算 `GRANTED`；"服务声明存在但未启用"
- * 对用户只是可申请缺失，冒用 `DENIED` 会让能力中心把它误显示成被用户拒绝。
- * `:shared` 的 `CapabilityProbe` 已由 e8e5efd 删除（随 V3-02 一起回来），暂用直接签名。
+ * 系统设置里被勾选（且该 Service 被启用）才算 `GRANTED`；声明存在但未启用对用户只是可申请
+ * 缺失，冒用 `DENIED` 会让能力中心把它误显示成被用户拒绝。
  */
 class AccessibilityCapabilityProbe(
     private val enabledSource: AccessibilityEnabledSource,
     private val connectionState: AccessibilityConnectionState,
-) {
-    fun probe(): List<CapabilityState> {
+) : CapabilityProbe {
+    override fun probe(): List<CapabilityState> {
         val enabled = enabledSource.isPicoServiceEnabled()
         val status = if (enabled) CapabilityStatus.GRANTED else CapabilityStatus.MISSING
         val effective = enabled && connectionState.isConnected
@@ -58,14 +57,14 @@ class SettingsAccessibilityEnabledSource(context: Context) : AccessibilityEnable
 
     private fun isEnabledInSecureSettings(): Boolean {
         val raw = readSecureString(ENABLED_SERVICES_KEY) ?: return false
-        return raw.split(':').any { it.trim().replace('/', '.') == FLATTENED_COMPONENT }
+        return raw.split(':').any { it.trim().replace('/', '.') == PicoAccessibilityServiceName.FLATTENED }
     }
 
     private fun resolvesToPico(info: ResolveInfo?): Boolean {
         val serviceInfo = info?.serviceInfo ?: return false
         val packageName = serviceInfo.packageName ?: return false
         if (packageName != appContext.packageName) return false
-        return serviceInfo.name == FULL_SERVICE_NAME
+        return serviceInfo.name == PicoAccessibilityServiceName.FULL
     }
 
     private fun readSecureString(key: String): String? = try {
@@ -76,7 +75,5 @@ class SettingsAccessibilityEnabledSource(context: Context) : AccessibilityEnable
 
     private companion object {
         const val ENABLED_SERVICES_KEY = "enabled_accessibility_services"
-        const val FULL_SERVICE_NAME = "com.mini.pi.device.PicoAccessibilityService"
-        const val FLATTENED_COMPONENT = "com.mini.pi/com.mini.pi.device.PicoAccessibilityService"
     }
 }
