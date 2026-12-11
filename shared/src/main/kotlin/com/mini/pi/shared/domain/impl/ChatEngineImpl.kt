@@ -62,7 +62,6 @@ internal class ChatEngineImpl(
     private var trackedStreaming: ChatMessage? = null
     private val trackedPending = mutableSetOf<String>()
     private var trackedCostUsd = 0.0
-    private var assembledTools: List<AgentTool> = emptyList()
     private var closed = false
 
     override val state: StateFlow<AgentState> = _state.asStateFlow()
@@ -180,8 +179,6 @@ internal class ChatEngineImpl(
         engineScope.cancel()
     }
 
-    override fun toolNames(): List<String> = assembledTools.map { it.spec.name }
-
     private suspend fun ensureAgent(): Agent? {
         val settings = currentSettings()
         if (!settings.isConfigured) return null
@@ -203,13 +200,11 @@ internal class ChatEngineImpl(
             sessionId = session.sessionId,
         )
         val provider = providerFactory(settings)
-        val tools = buildTools()
-        assembledTools = tools
         return Agent(
             initialState = initialState,
             config = settings.toAgentConfig(),
             provider = provider,
-            tools = tools,
+            tools = buildTools(),
             scope = engineScope,
             session = session,
             compactor = compactorFactory(provider, settings),
@@ -312,3 +307,5 @@ private fun AppSettings.toAgentConfig(): AgentConfig = AgentConfig(
     maxTurns = maxTurns,
     requestTimeoutMs = requestTimeoutMs,
 )
+
+

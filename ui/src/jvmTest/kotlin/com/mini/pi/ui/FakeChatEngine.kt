@@ -79,6 +79,4 @@ internal class FakeChatEngine(
     }
 
     override fun close() = Unit
-
-    override fun toolNames(): List<String> = emptyList()
 }

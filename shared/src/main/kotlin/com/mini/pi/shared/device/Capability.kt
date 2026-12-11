@@ -2,7 +2,7 @@ package com.mini.pi.shared.device
 
 /**
  * Android 侧可向用户申请的全部能力（contract §2.3）。枚举与状态放在纯 JVM 的 :shared，
- * Android 探针留在 :app，能力中心与设备工具共用这一份清单。
+ * Android 探针留在 :app。
  */
 enum class Capability {
     ACCESSIBILITY_OBSERVE,
@@ -29,7 +29,3 @@ data class CapabilityState(
     val effective: Boolean,
     val detail: String? = null,
 )
-
-fun interface CapabilityProbe {
-    fun probe(): List<CapabilityState>
-}
